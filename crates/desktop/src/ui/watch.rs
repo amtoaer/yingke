@@ -1,5 +1,5 @@
 use super::*;
-use crate::playback::Panel;
+use crate::playback::{Panel, STICKER_SIZE};
 use rune::{Drag, Phase};
 use yingke_core::ipc::{Decoder, VideoOutput};
 
@@ -429,7 +429,7 @@ fn panel(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
                     hint(
                         t,
                         if p.comment_status.is_empty() {
-                            format!("本集弹幕  {} 条", p.comments.len())
+                            format!("本集弹幕  {} 条", p.danmaku.items.len())
                         } else {
                             p.comment_status.clone()
                         },
@@ -638,53 +638,40 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
     }
     b
 }
-fn overlay(mut video: El, s: &S, t: T, w: f32, h: f32) -> El {
+fn overlay(mut video: El, s: &S, t: T) -> El {
     let p = &s.player;
     let cfg = s.settings();
-    if p.comments.is_empty() || !cfg.comments || p.clock.ended {
+    if !cfg.comments || p.clock.ended || p.clock.failed.is_some() {
         return video;
     }
-    let pos = p.clock.time
-        + if p.playing() {
-            p.clock_seen.elapsed().as_secs_f64().min(0.35) * cfg.speed
-        } else {
-            0.
-        };
-    let seconds = 8.0 / cfg.comment_speed as f64;
-    let start = p.comments.partition_point(|c| c.at < pos - seconds);
-    let tracks = cfg.rows.min(((h - 90.) / 31.).max(1.) as usize);
-    let mut prior = [-10_000f32; 10];
-    for (n, c) in p
-        .comments
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take_while(|(_, c)| c.at <= pos)
-        .take(160)
-    {
-        let lane = n % tracks;
-        let width = c.text.chars().count() as f32 * 19. + 22.;
-        let x = w - ((pos - c.at) / seconds) as f32 * (w + width);
-        if x < prior[lane] + 30. {
-            continue;
+    let text = |value: &str| label(value, 18., 580., t["media-text"].alpha(cfg.opacity));
+    for line in &p.danmaku.visible {
+        let c = &p.danmaku.items[line.index];
+        let mut chip = row()
+            .key(format!("comment-{}", line.index))
+            .absolute(0., 0.)
+            .live_offset(&line.offset)
+            .h(27.)
+            .px(8.)
+            .center()
+            .radius(5.)
+            .fill(t["media-chip"]);
+        let mut start = 0;
+        for (range, img) in &c.stickers {
+            if start < range.start {
+                chip = chip.child(text(&c.text[start..range.start]));
+            }
+            chip = chip.child(
+                el().size(STICKER_SIZE, STICKER_SIZE)
+                    .pixels_fit(img.pixels(), SurfaceFit::Fit)
+                    .opacity(cfg.opacity),
+            );
+            start = range.end;
         }
-        prior[lane] = x + width;
-        let y = if p.hidden { 20. } else { 62. } + lane as f32 * 31.;
-        video = video.child(
-            row()
-                .absolute(x, y)
-                .h(27.)
-                .px(8.)
-                .center()
-                .radius(5.)
-                .fill(t["media-chip"])
-                .child(label(
-                    &c.text,
-                    18.,
-                    580.,
-                    t["media-text"].alpha(cfg.opacity),
-                )),
-        );
+        if start < c.text.len() {
+            chip = chip.child(text(&c.text[start..]));
+        }
+        video = video.child(chip);
     }
     video
 }
@@ -734,6 +721,8 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
             .key(format!("surface-{}-{vw}-{vh}", c.id))
             .native_surface(&worker.screen, fit)
             .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
+                s.player.danmaku.resize(w, h);
+                tx.request_poll();
                 let scale = tx.scale();
                 let (x, y) = if vw > 0 && vh > 0 {
                     let ratio = (w / vw as f32).min(h / vh as f32);
@@ -750,7 +739,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
         .as_ref()
         .is_some_and(|x| x.output == VideoOutput::Window);
     if !detached {
-        body = overlay(body, s, t, w, h)
+        body = overlay(body, s, t)
     }
     if c.ended || c.failed.is_some() || !c.loaded || detached {
         let msg = if c.ended {

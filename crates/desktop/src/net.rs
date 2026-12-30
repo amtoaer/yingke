@@ -245,7 +245,7 @@ pub struct Network {
     pub rx: flume::Receiver<Update>,
     cancel: CancellationToken,
     fetching: HashMap<String, CancellationToken>,
-    cache: ImageCache,
+    pub cache: ImageCache,
     pub images: LruCache<String, Image>,
 }
 impl Network {

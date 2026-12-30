@@ -196,9 +196,9 @@ impl Reel {
             "page" => json(200, self.page(serde_json::from_str(&params["q"])?)),
             "comments" => {
                 let text = [
-                    "列车进站了",
-                    "看窗外",
-                    "灯亮了",
+                    "好名字[笑哭]",
+                    "看窗外[鼓掌][送花]",
+                    "[爱心]灯亮了[偷笑]",
                     "到站了吗",
                     "这片晚霞真好看",
                     "下一站见",

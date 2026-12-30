@@ -615,7 +615,7 @@ impl State {
             self.remote_start(id, 0)
         }
     }
-    pub fn tick(&mut self, _now: f64, tx: &mut Tx) -> bool {
+    pub fn tick(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut redraw = self.receive();
         if let Some(e) = self.store.error() {
             self.notify(e.to_string());
@@ -630,7 +630,7 @@ impl State {
             }
         }
         if self.route == Route::Player {
-            redraw |= self.poll_player(tx)
+            redraw |= self.poll_player(now, tx)
         }
         let awake = self.route == Route::Player && self.player.playing();
         if awake != self.awake {

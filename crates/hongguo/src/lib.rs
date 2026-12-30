@@ -8,6 +8,7 @@ mod play;
 mod proxy;
 mod service;
 mod sign;
+mod sticker;
 pub use app::AppSource;
 pub use bvc2::prepare as prepare_bytevc2;
 pub use play::{Codec, Stream};
@@ -16,6 +17,7 @@ use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use service::{CommentPage, DramaSource, Feed, People, Service};
+pub use sticker::comment_stickers;
 #[cfg(feature = "test-fixture")]
 #[path = "../tests/fixture/mod.rs"]
 mod fixture;

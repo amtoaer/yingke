@@ -1,12 +1,16 @@
+mod danmaku;
+
 use crate::{
     bridge::Worker,
     state::{EPISODES_PER_BLOCK, Route, State},
 };
+use danmaku::Danmaku;
+pub use danmaku::STICKER_SIZE;
 use rune::Tx;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use yingke_core::{
-    Action, Clock, Comment, Episode, Media, Progress,
+    Action, Clock, Episode, Media, Progress,
     ipc::{Command, Decoder, Event, Start, VideoOutput},
 };
 use yingke_hongguo::{Error, Stream};
@@ -76,8 +80,7 @@ pub struct Player {
     pub folded: bool,
     pub hidden: bool,
     pub entered: Instant,
-    pub comments: Vec<Comment>,
-    pub clock_seen: Instant,
+    pub danmaku: Danmaku,
     pub recovered: bool,
     pub over: bool,
     pending_start: Option<(Instant, String, Start)>,
@@ -111,8 +114,7 @@ impl Default for Player {
             folded: false,
             entered: t,
             hidden: false,
-            comments: Vec::new(),
-            clock_seen: t,
+            danmaku: Danmaku::default(),
             recovered: false,
             over: false,
             pending_start: None,
@@ -598,6 +600,7 @@ impl State {
             return;
         }
         self.player.send(Command::Seek(t));
+        self.player.danmaku.seek();
         self.player.show();
     }
     pub fn set_volume(&mut self, v: f64) {
@@ -648,7 +651,7 @@ impl State {
             }
             return;
         }
-        if self.player.comments.is_empty() {
+        if self.player.danmaku.items.is_empty() {
             self.load_comments(true)
         }
     }
@@ -657,7 +660,7 @@ impl State {
         if !self.lib.settings.comments
             || p.worker.is_none()
             || p.loading_comments.is_some()
-            || (!force && !p.comments.is_empty())
+            || (!force && !p.danmaku.items.is_empty())
         {
             return;
         }
@@ -695,8 +698,10 @@ impl State {
                 if p.clock.duration > 0. {
                     d.items.retain(|c| c.at <= p.clock.duration);
                 }
-                p.comments = d.items;
-                let n = p.comments.len();
+                let n = d.items.len();
+                if let Some(net) = &self.net {
+                    p.danmaku.load(d.items, &net.cache);
+                }
                 if self.options.metrics {
                     eprintln!(
                         "comments session={session} count={n} partial={} truncated={}",
@@ -761,7 +766,7 @@ impl State {
             });
         }
     }
-    pub fn poll_player(&mut self, tx: &mut Tx) -> bool {
+    pub fn poll_player(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut dirty = self.start_pending(tx);
         let mut advance = false;
         let mut failed = false;
@@ -792,10 +797,7 @@ impl State {
                     }
                     Action::Redraw => {
                         save |= paused;
-                        if clock {
-                            progress = true;
-                            p.clock_seen = Instant::now();
-                        }
+                        progress |= clock;
                         dirty |= !clock || !p.hidden || p.panel.is_some()
                     }
                 }
@@ -814,10 +816,17 @@ impl State {
                         p.clock.failed = Some(e.to_string());
                         failed = true
                     }
-                    Ok(true) => {
-                        dirty |= first || (!p.comments.is_empty() && self.lib.settings.comments)
-                    }
+                    Ok(true) => dirty |= first,
                     Ok(false) => {}
+                }
+                if w.count > 0 {
+                    dirty |= p.danmaku.tick(
+                        now,
+                        (first || progress).then_some(p.clock.time),
+                        p.clock.paused,
+                        &self.lib.settings,
+                        tx,
+                    );
                 }
                 // A paused first frame may be the only video event. Keep the
                 // startup watchdog alive until the importer has responded.
