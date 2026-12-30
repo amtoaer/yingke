@@ -242,9 +242,9 @@ fn picture_in_picture() -> Result<()> {
             match (pip(&tree), size) {
                 (Some(window), Some((w, h))) => {
                     assert_eq!(window["type"], "floating_con");
-                    assert_eq!(window["rect"]["width"], w);
-                    assert_eq!(window["rect"]["height"], h);
-                    return Ok(());
+                    if window["rect"]["width"] == w && window["rect"]["height"] == h {
+                        return Ok(());
+                    }
                 }
                 (None, None) => return Ok(()),
                 _ => {}
@@ -257,10 +257,11 @@ fn picture_in_picture() -> Result<()> {
         }
     };
 
-    desk.pointer.drag(512, 826, 736)?;
     desk.pointer.click(788, 30)?;
     let initial = Some((480, 270));
     wait_for_pip(initial)?;
+    desk.run("swaymsg", &["-q", "resize set height 340 px"])?;
+    wait_for_pip(Some((480, 340)))?;
     desk.pointer.motion(600, 400)?;
     desk.run("swaymsg", &["-q", "seat seat0 cursor press button3"])?;
     desk.run("swaymsg", &["-q", "seat seat0 cursor release button3"])?;
@@ -274,8 +275,10 @@ fn picture_in_picture() -> Result<()> {
     wait_for_pip(initial)?;
     desk.pointer.drag_to((876, 531), (1036, 621))?;
     wait_for_pip(enlarged)?;
+    desk.pointer.drag(510, 915, 565)?;
+    app.wait(r"session=1 ep=1 pos=19\..*pause=true .*path=Direct")?;
     desk.key("d")?;
-    desk.key("space")?;
+    desk.pointer.click(720, 597)?;
     app.wait("player eof session=1 ep=1 ")?;
     app.wait(r"session=2 ep=2 pos=[4-8]\..*path=Direct")?;
     wait_for_pip(enlarged)?;

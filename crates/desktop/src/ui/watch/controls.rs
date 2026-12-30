@@ -1,7 +1,8 @@
 use super::{initial_pip_size, toggle_pip};
 use crate::{
     icons::{
-        COMMENT, FULL, GRID, INFO, LEFT, NEXT, PAUSE, PIP, PLAY, PREV, RESTORE, SIDE, SILENT, SOUND,
+        BACK_FIVE, COMMENT, CROSS, FORWARD_FIVE, FULL, GRID, INFO, LEFT, MINIMIZE, NEXT, PAUSE,
+        PIP, PLAY, PREV, RESTORE, SIDE, SILENT, SOUND,
     },
     playback::Panel,
     theme::MEDIA,
@@ -111,6 +112,173 @@ fn slider(s: &S, t: T, w: f32, time: bool) -> El {
                 .fill(c),
         )
 }
+fn play_pause(s: &S, t: T) -> El {
+    glyph(
+        t,
+        "pause",
+        if s.player.playing() { &PAUSE } else { &PLAY },
+        "播放或暂停  空格",
+        |s, _| s.toggle_play(),
+    )
+}
+
+fn mute(s: &S, t: T) -> El {
+    let cfg = s.settings();
+    glyph(
+        t,
+        "mute",
+        if cfg.muted || cfg.volume <= 0. {
+            &SILENT
+        } else {
+            &SOUND
+        },
+        "静音  M",
+        |s, _| s.mute(),
+    )
+}
+
+fn time_label(s: &S) -> El {
+    let p = &s.player;
+    label(
+        format!(
+            "{} / {}",
+            timestamp(p.scrub.unwrap_or(p.clock.time)),
+            timestamp(p.clock.duration)
+        ),
+        12.5,
+        510.,
+        MEDIA.text,
+    )
+}
+
+fn footer(s: &S, t: T, width: f32, x: f32, y: f32, tools: El) -> El {
+    col()
+        .key("controls")
+        .absolute(x, y)
+        .w(width)
+        .gap(2.)
+        .on_hover_change(|s: &mut S, yes, _| {
+            s.player.over = yes;
+            s.player.show()
+        })
+        .child(slider(s, t, width, true))
+        .child(tools)
+}
+
+pub(super) fn pip(s: &S, t: T, w: f32, h: f32, can_minimize: bool) -> El {
+    let bg = MEDIA.background;
+    let pad = if w < 300. { 9. } else { 10. };
+    let width = w - 2. * pad;
+    let mut overlay = el().absolute(0., 0.).size(w, h);
+    if h >= 132. {
+        let mut top = row()
+            .absolute(pad, pad)
+            .w(width)
+            .center_y()
+            .gap(4.)
+            .child(glyph(t, "restore-pip", &RESTORE, "返回主窗口  W", toggle_pip).fill(MEDIA.chip))
+            .child(space());
+        if can_minimize && width >= 128. {
+            top = top.child(
+                glyph(t, "minimize", &MINIMIZE, "最小化", |_, tx| tx.minimize()).fill(MEDIA.chip),
+            );
+        }
+        if width >= 80. {
+            top = top.child(
+                glyph(t, "close-pip", &CROSS, "暂停并关闭小窗", |s, tx| {
+                    if s.player.playing() {
+                        s.pause(true);
+                    }
+                    tx.close_window();
+                })
+                .fill(MEDIA.chip),
+            );
+        }
+        overlay = overlay.child(top);
+    }
+
+    let skip = width >= 3. * 36.;
+    let side = (width - if skip { 3. * 36. } else { 36. }) / 2.;
+    let mut left = row().w(side).center_y();
+    if side >= 128. {
+        left = left.child(time_label(s));
+    } else if side >= 44. {
+        left = left.child(label(
+            timestamp(s.player.scrub.unwrap_or(s.player.clock.time)),
+            12.,
+            510.,
+            MEDIA.text,
+        ));
+    }
+    let mut tools = row().size(width, 36.).center_y().child(left);
+    if skip {
+        tools = tools.child(glyph(t, "back-five", &BACK_FIVE, "快退 5 秒", |s, _| {
+            s.seek(s.player.clock.time - 5.)
+        }));
+    }
+    tools = tools.child(play_pause(s, t));
+    if skip {
+        tools = tools.child(glyph(
+            t,
+            "forward-five",
+            &FORWARD_FIVE,
+            "快进 5 秒",
+            |s, _| s.seek(s.player.clock.time + 5.),
+        ));
+    }
+    tools = tools.child(space());
+    if side >= 36. {
+        tools = tools.child(mute(s, t));
+    }
+    let volume_width = side - 36. - 52. - 36.;
+    if volume_width >= 46. {
+        tools = tools.child(slider(s, t, volume_width.min(88.), false));
+    }
+    if volume_width >= 0. {
+        tools = tools.child(role(
+            row()
+                .size(52., 36.)
+                .radius(8.)
+                .center()
+                .hover(MEDIA.control)
+                .help("切换倍速")
+                .child(label(
+                    format!("{}×", s.settings().speed),
+                    13.,
+                    580.,
+                    MEDIA.text,
+                )),
+            t,
+            "speed",
+            "切换倍速",
+            |s, _| {
+                let next = super::SPEEDS
+                    .into_iter()
+                    .find(|&v| v > s.settings().speed)
+                    .unwrap_or(super::SPEEDS[0]);
+                s.speed(next);
+            },
+        ));
+    }
+    if side >= 2. * 36. {
+        tools = tools.child(glyph(
+            t,
+            "full",
+            &FULL,
+            "全屏  F",
+            crate::toggle_full_screen,
+        ));
+    }
+    let shade = h.min(108.);
+    overlay
+        .child(
+            el().absolute(0., h - shade)
+                .size(w, shade)
+                .gradient(bg.alpha(0.), bg.alpha(0.92)),
+        )
+        .child(footer(s, t, width, pad, h - 73., tools))
+}
+
 pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
     let p = &s.player;
     let c = &p.clock;
@@ -163,24 +331,9 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
         tools = tools.child(glyph(t, "prev", &PREV, "上一集  P", |s, _| s.step(-1)));
     }
     tools = tools
-        .child(glyph(
-            t,
-            "pause",
-            if p.playing() { &PAUSE } else { &PLAY },
-            "播放或暂停  空格",
-            |s, _| s.toggle_play(),
-        ))
+        .child(play_pause(s, t))
         .child(glyph(t, "next", &NEXT, "下一集  N", |s, _| s.step(1)))
-        .child(label(
-            format!(
-                "{} / {}",
-                timestamp(p.scrub.unwrap_or(c.time)),
-                timestamp(c.duration)
-            ),
-            12.5,
-            510.,
-            MEDIA.text,
-        ))
+        .child(time_label(s))
         .child(space());
     if w > 625. {
         let catalogue = item.has_catalogue();
@@ -236,17 +389,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
             "倍速",
             |s, _| s.player.menu(Panel::Speed),
         ))
-        .child(glyph(
-            t,
-            "mute",
-            if cfg.muted || cfg.volume <= 0. {
-                &SILENT
-            } else {
-                &SOUND
-            },
-            "静音  M",
-            |s, _| s.mute(),
-        ));
+        .child(mute(s, t));
     if w > 530. {
         tools = tools.child(slider(s, t, 79., false))
     }
@@ -268,17 +411,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
         "全屏  F",
         crate::toggle_full_screen,
     ));
-    let foot = col()
-        .key("controls")
-        .absolute(pad, h - 77.)
-        .w(w - 2. * pad)
-        .gap(2.)
-        .on_hover_change(|s: &mut S, yes, _| {
-            s.player.over = yes;
-            s.player.show()
-        })
-        .child(slider(s, t, w - 2. * pad, true))
-        .child(tools);
+    let foot = footer(s, t, w - 2. * pad, pad, h - 77., tools);
     let bg = MEDIA.background;
     el().absolute(0., 0.)
         .key("player-controls")

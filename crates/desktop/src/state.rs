@@ -52,7 +52,9 @@ pub struct State {
     pub sort: bool,
     pub alert: Option<(String, Instant)>,
     pub player: Player,
+    pub main_window: Option<WindowHandle>,
     pub pip: Option<WindowHandle>,
+    pub pip_hovered: bool,
     pub awake: bool,
     pub full: std::cell::Cell<bool>,
 }
@@ -112,7 +114,9 @@ impl State {
             sort: false,
             alert: None,
             player: Player::default(),
+            main_window: None,
             pip: None,
+            pip_hovered: false,
             awake: false,
             full: std::cell::Cell::new(false),
         }

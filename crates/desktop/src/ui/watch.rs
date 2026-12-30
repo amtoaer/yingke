@@ -13,6 +13,9 @@ use rune::{
 };
 use yingke_core::Show;
 
+const MIN_PIP_EDGE: f32 = 160.;
+const SPEEDS: [f64; 8] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 3.];
+
 fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
     let pad = if narrow { 14. } else { 21. };
     let inner = w - 2. * pad;
@@ -186,7 +189,7 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
         window.close();
         return;
     }
-    let Some(size) = initial_pip_size(s) else {
+    let (Some(size), Some(parent)) = (initial_pip_size(s), &s.main_window) else {
         return;
     };
     if s.full.get() {
@@ -194,12 +197,13 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
     }
     s.player.panel = None;
     s.player.danmaku.hide();
+    s.pip_hovered = false;
     let spec = SharedWindowSpec::new(crate::PIP_WINDOW, "映刻 · 小窗播放", size, pip_view)
         .options(
             WindowOptions::default()
                 .borderless(true)
                 .always_on_top(true)
-                .resizable(false),
+                .transient_for(parent.clone()),
         )
         .min_size((0., 0.))
         .aspect_ratio(size)
@@ -207,6 +211,7 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
         .on_open_failed(|s, _, _| s.notify("无法打开小窗"))
         .on_close(|s, _| {
             if s.pip.take().is_some() {
+                s.player.over = false;
                 s.player.show();
                 s.load_comments(false);
             }
@@ -220,8 +225,20 @@ fn pip_view(s: &S, cx: &mut Cx<S>) -> El {
         .size(w, h)
         .fill(MEDIA.background)
         .window_drag_only()
+        .on_hover_change(|s: &mut S, inside, _| {
+            s.pip_hovered = inside;
+            if inside {
+                s.player.show();
+            }
+        })
+        .on_pointer_move_local(|s: &mut S, _, _| s.player.show())
         .on_secondary_press(|_: &mut S, _, tx| tx.close_window());
     let mut body = video(body, s, w, h, true);
+    if s.pip_hovered && !s.player.hidden {
+        let t = theme::palette(s.settings(), true);
+        let can_minimize = cx.window_actions().minimize != Some(false);
+        body = body.child(controls::pip(s, t, w, h, can_minimize));
+    }
     let bands = |length: f32| {
         let edge = 8.0_f32.min(length / 3.);
         [
@@ -257,7 +274,7 @@ fn pip_view(s: &S, cx: &mut Cx<S>) -> El {
                     } else {
                         let (vx, vy) = (sx as f32 * vw as f32, sy as f32 * vh as f32);
                         let delta = (d.dx * vx + d.dy * vy) / (vx * vx + vy * vy);
-                        (d.data + delta * vw.max(vh) as f32).max(160.)
+                        (d.data + delta * vw.max(vh) as f32).max(MIN_PIP_EDGE)
                     };
                     if let Some(size) = pip_size((vw, vh), length) {
                         tx.resize_window_instant(size);
@@ -280,20 +297,13 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
         SurfaceFit::Fit
     };
     let (vw, vh) = p.clock.size;
-    let display = el()
+    let mut display = el()
         .absolute(0., 0.)
         .size(w, h)
         .key(format!("surface-{}-{vw}-{vh}", p.clock.id))
         .native_surface(&worker.screen, fit)
         .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
-            if pip {
-                if let Some(size) = pip_size((vw, vh), w.max(h))
-                    && size != (w.round(), h.round())
-                {
-                    tx.set_window_aspect_ratio(Some(size));
-                    tx.resize_window_instant(size);
-                }
-            } else {
+            if !pip {
                 s.player.danmaku.resize(w, h);
             }
             tx.request_poll();
@@ -306,6 +316,17 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
             };
             s.player.resize(x, y, scale);
         });
+    if pip {
+        display = display.on_mount_any(move |tx| {
+            if let Some(size) = pip_size((vw, vh), w.max(h)) {
+                tx.set_window_size_limits(pip_size((vw, vh), MIN_PIP_EDGE), None);
+                tx.set_window_aspect_ratio(Some(size));
+                if size != (w.round(), h.round()) {
+                    tx.resize_window_instant(size);
+                }
+            }
+        });
+    }
     body.child(display)
 }
 

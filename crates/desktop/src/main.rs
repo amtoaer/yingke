@@ -126,7 +126,12 @@ fn main() {
     };
     let app = App::new(spec).app_id(APP_ID);
     let handle = app.handle();
+    let main = app.handle();
     app.init_send(move || tray::SystemTray::new(handle), State::new)
+        .on_window(move |window| {
+            let window = window.clone();
+            main.update(move |s, _| s.main_window = Some(window));
+        })
         .color_scheme(ColorScheme::System)
         .media_keys()
         .on_close_request(State::close_request)

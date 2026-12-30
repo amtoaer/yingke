@@ -114,7 +114,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
         }
         Panel::Speed => {
             let mut choices = col().gap(4.);
-            for n in [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 3.] {
+            for n in super::SPEEDS {
                 choices = choices.child(
                     chip(
                         t,
