@@ -5,7 +5,7 @@ use super::{
     sleep,
 };
 use anyhow::{Context, Result, ensure};
-use std::{fs, process::Stdio};
+use std::{fs, process::Stdio, time::Instant};
 
 fn session_bus(desk: &Desktop) -> Result<Process> {
     let root = desk.server.dir.path();
@@ -161,7 +161,7 @@ Layout=
 }
 
 #[test]
-#[ignore = "requires niri nested in headless Sway"]
+#[ignore = "requires grim and niri nested in headless Sway"]
 fn nested_niri() -> Result<()> {
     let desk = Desktop::new(Fault::None)?;
     let root = desk.server.dir.path();
@@ -222,7 +222,26 @@ fn nested_niri() -> Result<()> {
     assert_eq!(main["app_id"], "io.github.amtoaer.Yingke");
     desk.pointer.click(788, 66)?;
     focused("映刻 · 小窗播放")?;
+    let frame = || desk.run("grim", &["-t", "ppm", "-g", "440,320 400x160", "-"]);
+    let first = frame()?;
+    sleep(350);
+    let mut previous = frame()?;
+    ensure!(first != previous, "small window did not start playing");
     niri(&["action", "move-window-to-workspace", "2"])?;
+    let start = Instant::now();
+    let mut changed = start;
+    while start.elapsed().as_secs() < 1 {
+        let next = frame()?;
+        if previous != next {
+            changed = Instant::now();
+            previous = next;
+        }
+        ensure!(
+            changed.elapsed().as_millis() < 180,
+            "small window stalled on workspace switch"
+        );
+        sleep(10);
+    }
     let pip = focused("映刻 · 小窗播放")?;
     assert_ne!(pip["workspace_id"], main["workspace_id"]);
     desk.pointer.click(428, 293)?;

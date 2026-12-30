@@ -1,4 +1,4 @@
-use crate::proxy::{self, SurfaceContentUpdate, SurfaceUpdate};
+use crate::proxy::{self, SurfaceContentUpdate, SurfaceUpdate, Viewport};
 use anyhow::{Result, ensure};
 use rune::{
     NativeSurface, Waker,
@@ -70,9 +70,8 @@ pub struct Worker {
     write: UnixStream,
     child: Option<Child>,
     frames: flume::Receiver<SurfaceUpdate>,
-    viewport: flume::Sender<(i32, i32, f64)>,
+    viewport: flume::Sender<Viewport>,
     pub started: Instant,
-    current: (i32, i32, f64),
     frame_id: u64,
     pub count: u64,
     pub first_frame_ms: Option<u128>,
@@ -174,7 +173,6 @@ impl Worker {
             events,
             started,
             viewport,
-            current: (0, 0, 0.),
             frame_id: 0,
             count: 0,
             first_frame_ms: None,
@@ -205,11 +203,8 @@ impl Worker {
     pub fn send(&mut self, cmd: Command) -> bool {
         ipc::send(&mut self.write, &Message::new(self.session, cmd)).is_ok()
     }
-    pub fn resize(&mut self, size: (i32, i32, f64)) {
-        if self.current != size && self.output == VideoOutput::Embed {
-            self.current = size;
-            let _ = self.viewport.send(size);
-        }
+    pub fn resize(&self, size: (i32, i32, f64), wake: Waker) {
+        let _ = self.viewport.send(Viewport { size, wake });
     }
     fn next_frame_update(&self) -> Option<SurfaceContentUpdate> {
         Some(self.frames.try_recv().ok()?.into_content(self.origin))

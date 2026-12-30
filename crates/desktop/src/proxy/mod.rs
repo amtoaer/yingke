@@ -113,6 +113,11 @@ impl SurfaceUpdate {
     }
 }
 
+pub struct Viewport {
+    pub size: (i32, i32, f64),
+    pub wake: rune::Waker,
+}
+
 /// A per-worker queue. The proxy must never block while the compositor owns
 /// a frame. Displaced frames release their DMA-BUF and receive frame callbacks.
 pub struct FrameSink {
@@ -321,8 +326,13 @@ fn handle_proxy_event(shared: &Rc<RefCell<SharedState>>, event: ProxyEvent) {
     }
 }
 
-fn handle_viewport_update(shared: &Rc<RefCell<SharedState>>, width: i32, height: i32, scale: f64) {
+fn handle_viewport_update(shared: &Rc<RefCell<SharedState>>, viewport: Viewport) {
     let mut state = shared.borrow_mut();
+    let (width, height, scale) = viewport.size;
+    state.sink.wake = viewport.wake;
+    if state.viewport == (width, height) && state.scale == scale {
+        return;
+    }
     state.configure_toplevels(width, height);
     state.scale = scale;
     state.viewport = (width, height);
@@ -333,7 +343,7 @@ async fn run_client(
     state: Rc<State>,
     shared: Rc<RefCell<SharedState>>,
     event_rx: flume::Receiver<ProxyEvent>,
-    viewport_rx: flume::Receiver<(i32, i32, f64)>,
+    viewport_rx: flume::Receiver<Viewport>,
 ) {
     // SAFETY: the Rc owns a stable OwnedFd until deregistration.
     let poll_fd = match unsafe { tokio::io::unix::AsyncFd::register(Rc::clone(state.poll_fd())) } {
@@ -372,7 +382,7 @@ async fn run_client(
                     while let Ok(latest) = viewport_rx.try_recv() {
                         viewport = latest;
                     }
-                    handle_viewport_update(&shared, viewport.0, viewport.1, viewport.2);
+                    handle_viewport_update(&shared, viewport);
                 }
                 Err(_) => return,
             },
@@ -385,7 +395,7 @@ pub fn serve_client(
     upstream: String,
     formats: Vec<(u32, u64)>,
     sink: FrameSink,
-    viewport_rx: flume::Receiver<(i32, i32, f64)>,
+    viewport_rx: flume::Receiver<Viewport>,
 ) {
     let state = match State::builder(Baseline::ALL_OF_THEM)
         .with_server_display_name(&upstream)

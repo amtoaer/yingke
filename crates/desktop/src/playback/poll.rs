@@ -111,7 +111,7 @@ impl Player {
                 changes.redraw |= first && submitted;
             }
         }
-        if worker.count > 0 {
+        if worker.count > 0 && tx.window_key() != Some(crate::PIP_WINDOW) {
             changes.redraw |= self.danmaku.tick(
                 now,
                 (first || changes.progress).then_some(self.clock.time),
@@ -201,6 +201,7 @@ impl State {
             }
         };
         if changes.frame
+            && tx.window_key() != Some(crate::PIP_WINDOW)
             && let Some(window) = &self.pip
         {
             window.wake_app();

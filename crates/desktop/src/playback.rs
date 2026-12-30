@@ -11,7 +11,7 @@ pub use danmaku::STICKER_SIZE;
 use poll::FirstFrame;
 pub(crate) use session::Prepared;
 use session::{Opening, Prefetch};
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 use tokio_util::sync::CancellationToken;
 use yingke_core::{
     Clock, Media, Progress,
@@ -138,15 +138,6 @@ impl Player {
             w.send(command);
         }
     }
-    pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
-        if let Some(v) = &mut self.worker {
-            v.resize((
-                w.round().max(2.) as i32,
-                h.round().max(2.) as i32,
-                f64::from(scale),
-            ))
-        }
-    }
     pub fn path(&self) -> String {
         self.worker.as_ref().map(|w| w.path()).unwrap_or_default()
     }
@@ -178,6 +169,28 @@ impl Player {
     }
 }
 impl State {
+    pub fn resize_video(&self, w: f32, h: f32, scale: f32) {
+        let (Some(worker), Some(main)) = (self.player.embedded(), &self.wake) else {
+            return;
+        };
+        let size = (
+            w.round().max(2.) as i32,
+            h.round().max(2.) as i32,
+            f64::from(scale),
+        );
+        let main = main.clone();
+        let wake: rune::Waker = match self.pip.clone() {
+            Some(window) => Arc::new(move || {
+                if window.is_closed() {
+                    main();
+                } else {
+                    window.wake_app();
+                }
+            }),
+            None => main,
+        };
+        worker.resize(size, wake);
+    }
     pub fn set_decoder(&mut self, decoder: Decoder) {
         self.options.decoder = None;
         self.lib.settings.decoder = decoder;

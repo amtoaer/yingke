@@ -209,6 +209,7 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
         )
         .min_size((0., 0.))
         .aspect_ratio(size)
+        .poll(|s, now, tx| s.pip.is_some() && s.poll_player(now, tx))
         .on_key(crate::on_key)
         .on_open_failed(|s, _, _| s.notify("无法打开小窗"))
         .on_close(|s, _| {
@@ -320,7 +321,7 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
             } else {
                 (w, h)
             };
-            s.player.resize(x, y, scale);
+            s.resize_video(x, y, scale);
         });
     if pip {
         layout = layout.on_mount_any(move |tx| {
