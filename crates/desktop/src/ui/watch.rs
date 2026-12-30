@@ -271,6 +271,7 @@ fn controls(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
         .child(tools);
     let bg = t["player-bg"];
     el().absolute(0., 0.)
+        .key("player-controls")
         .size(w, h)
         .child(
             el().absolute(0., 0.)
@@ -764,6 +765,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
             "正在打开视频…"
         };
         let mut status = col()
+            .key("player-status")
             .absolute(0., 0.)
             .size(w, h)
             .center()

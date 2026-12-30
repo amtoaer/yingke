@@ -50,7 +50,7 @@ python3 -B tests/handoff.py "$RESULTS" "$RESULTS/sanitized"
 export RESULTS="$PWD/target/run-$(date +%s)"
 tests/run.sh smoke
 tests/run.sh https denied
-tests/run.sh drag episodes
+tests/run.sh drag motion episodes
 tests/run.sh crash
 tests/run.sh web
 tests/run.sh ime nested
@@ -66,6 +66,7 @@ tests/run.sh nh nv
 | https | 单独检查 HTTPS 连播与续看，重启后播放地址查询参数变化，验证临时地址未写入数据库 |
 | denied | 样片服务允许媒体头检查，实际播放时返回 HTTP 429。验证未自动重试、未启动独立窗口、没有写入观看进度 |
 | drag | 在暂停状态下用虚拟指针拖动进度条，核对落库时间 |
+| motion | 开启弹幕并在画面上连续移动鼠标。采样《暮色列车》中央亮度，检查弹幕离屏时画面是否闪暗 |
 | episodes | 在同一播放进程中从第 1 集切到第 4 集，快进两次后暂停并退出。重启后核对集号和播放时间 |
 | crash | 仅终止隔离测试的播放子进程，等待客户端切换到独立窗口 |
 | web | 使用默认来源检查真剧详情、追剧、演员作品、分类、榜单、中文搜索、设置、缩窄窗口。验证操作过程中没有打开浏览器 |

@@ -56,6 +56,10 @@ def motion(x,y):
     send(5,4)
     time.sleep(.08)
 for line in sys.stdin:
+    if line.startswith("move "):
+        motion(*map(int,line.split()[1:]))
+        print("done",flush=True)
+        continue
     values=list(map(int,line.split()))
     if not values:
         break

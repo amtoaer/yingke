@@ -1636,7 +1636,7 @@ python3 -B tests/handoff.py &quot;$RESULTS&quot; &quot;$RESULTS/sanitized&quot;
 <pre><code class="language-sh">export RESULTS=&quot;$PWD/target/run-$(date +%s)&quot;
 tests/run.sh smoke
 tests/run.sh https denied
-tests/run.sh drag episodes
+tests/run.sh drag motion episodes
 tests/run.sh crash
 tests/run.sh web
 tests/run.sh ime nested
@@ -1668,6 +1668,10 @@ tests/run.sh nh nv
 <tr>
 <td>drag</td>
 <td>在暂停状态下用虚拟指针拖动进度条，核对落库时间</td>
+</tr>
+<tr>
+<td>motion</td>
+<td>开启弹幕并在画面上连续移动鼠标。采样《暮色列车》中央亮度，检查弹幕离屏时画面是否闪暗</td>
 </tr>
 <tr>
 <td>episodes</td>

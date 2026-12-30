@@ -74,6 +74,9 @@ with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
         drag)
             run_player drag drag
             ;;
+        motion)
+            MODE=1280x800 run_player motion motion
+            ;;
         nested)
             run_player nested nested
             ;;
