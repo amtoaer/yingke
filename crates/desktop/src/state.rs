@@ -13,6 +13,8 @@ use yingke_core::{Settings, Show, import, ipc::Decoder, local_path};
 use yingke_hongguo::{Category, Chart, Page, People, Query};
 use yingke_store::{Library, Store, Write};
 
+pub const EPISODES_PER_BLOCK: usize = 24;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Route {
     #[default]

@@ -4,7 +4,7 @@ mod watch;
 use crate::{
     icons::*,
     sources::Source,
-    state::{Route as R, State as S},
+    state::{EPISODES_PER_BLOCK, Route as R, State as S},
     theme::{self, Theme},
 };
 use rune::{

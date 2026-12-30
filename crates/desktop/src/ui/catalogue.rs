@@ -645,12 +645,7 @@ fn stars(s: &S, t: T, l: &Layout, filter: People) -> El {
 pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: bool) -> El {
     let count = x.episodes.len();
     let mut list = col().w(w).gap(9.);
-    // Keep the narrow player panel and unusually long lists bounded.
-    let blocks = if !watching && !x.local() && count <= 240 {
-        1
-    } else {
-        count.div_ceil(24)
-    };
+    let blocks = count.div_ceil(EPISODES_PER_BLOCK);
     let block = s.block.min(blocks.saturating_sub(1));
     if blocks > 1 {
         let mut tabs = row().w(w).center_y().gap(3.);
@@ -664,14 +659,17 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
             )
         }
         for i in left..(left + 3).min(blocks) {
+            let first = i * EPISODES_PER_BLOCK;
+            let last = (first + EPISODES_PER_BLOCK).min(count) - 1;
             tabs = tabs.child(
                 chip(
                     t,
                     format!("range{i}"),
-                    &format!("{}–{}", x.episodes[i * 24].number(i * 24), {
-                        let j = ((i + 1) * 24).min(count) - 1;
-                        x.episodes[j].number(j)
-                    }),
+                    &format!(
+                        "{}–{}",
+                        x.episodes[first].number(first),
+                        x.episodes[last].number(last)
+                    ),
                     block == i,
                     move |s, _| s.block = i,
                 )
@@ -690,12 +688,9 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
     }
     let cell = (w + 8.) / cols as f32 - 8.;
     let last = s.lib.history.get(&x.id).and_then(|p| p.locate(x));
-    let end = if blocks > 1 {
-        (block * 24 + 24).min(count)
-    } else {
-        count
-    };
-    for start in (block * 24..end).step_by(cols) {
+    let first = block * EPISODES_PER_BLOCK;
+    let end = (first + EPISODES_PER_BLOCK).min(count);
+    for start in (first..end).step_by(cols) {
         let mut lane = row().gap(8.);
         for idx in start..(start + cols).min(end) {
             let id = x.id.clone();

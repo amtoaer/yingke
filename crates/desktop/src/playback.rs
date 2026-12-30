@@ -1,6 +1,6 @@
 use crate::{
     bridge::Worker,
-    state::{Route, State},
+    state::{EPISODES_PER_BLOCK, Route, State},
 };
 use rune::Tx;
 use std::time::{Duration, Instant};
@@ -238,7 +238,7 @@ impl State {
             muted: cfg.muted,
             null_audio: self.options.silent,
         };
-        self.block = index / 24;
+        self.block = index / EPISODES_PER_BLOCK;
         let folded = if self.player.id == id {
             self.player.folded
         } else {

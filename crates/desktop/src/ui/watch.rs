@@ -561,7 +561,13 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
             &x.intro
         };
         contents = contents.child(label(info, 14., 450., t["foreground"]).w(inner).wrap());
-        for (idx, e) in x.episodes.iter().enumerate().skip(24 * s.block).take(24) {
+        for (idx, e) in x
+            .episodes
+            .iter()
+            .enumerate()
+            .skip(s.block * EPISODES_PER_BLOCK)
+            .take(EPISODES_PER_BLOCK)
+        {
             let key = x.id.clone();
             contents = contents.child(role(
                 line(
