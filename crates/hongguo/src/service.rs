@@ -351,11 +351,18 @@ fn ids(series: &str, episode: &str) -> Result<()> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Routing {
+    WebsiteFirst,
+    CatalogueFirst,
+    Isolated,
+}
+
 #[derive(Clone)]
 pub struct Service<App = Api, Web = Provider> {
     web: Web,
     app: Option<App>,
-    isolated: bool,
+    routing: Routing,
 }
 impl Service {
     pub fn new(endpoint: Option<&str>, isolated: bool) -> Result<Self> {
@@ -363,6 +370,15 @@ impl Service {
     }
 }
 impl<App: DramaSource> Service<App> {
+    /// Prefer the website when it lists every episode of the requested series.
+    pub fn website_first(app: App) -> Result<Self> {
+        Ok(Self {
+            web: Provider::new()?,
+            app: Some(app),
+            routing: Routing::WebsiteFirst,
+        })
+    }
+
     /// Inject an authorized in-process Rust implementation without changing the UI,
     /// SQLite or the player. A missing source never silently disables isolation.
     pub fn with_source(app: Option<App>, isolated: bool) -> Result<Self> {
@@ -372,13 +388,17 @@ impl<App: DramaSource> Service<App> {
         Ok(Self {
             web: Provider::new()?,
             app,
-            isolated,
+            routing: if isolated {
+                Routing::Isolated
+            } else {
+                Routing::CatalogueFirst
+            },
         })
     }
 }
 impl<App, Web> Service<App, Web> {
     pub fn isolated(&self) -> bool {
-        self.isolated
+        self.routing == Routing::Isolated
     }
 }
 fn permit_fallback(e: &Error) -> bool {
@@ -396,11 +416,11 @@ impl<App: DramaSource, Web: DramaSource> DramaSource for Service<App, Web> {
     async fn artwork(&self, src: &str) -> Result<Vec<u8>> {
         if let Some(api) = &self.app {
             match api.artwork(src).await {
-                Err(Error::Unsupported) if !self.isolated => (),
+                Err(Error::Unsupported) if !self.isolated() => (),
                 result => return result,
             }
         }
-        if self.isolated {
+        if self.isolated() {
             return Err(Error::Unsupported);
         }
         self.web.artwork(src).await
@@ -409,7 +429,7 @@ impl<App: DramaSource, Web: DramaSource> DramaSource for Service<App, Web> {
         let Some(app) = &self.app else {
             return self.web.page(q).await;
         };
-        if self.isolated {
+        if self.isolated() {
             return app.page(q).await;
         }
         match q {
@@ -429,35 +449,63 @@ impl<App: DramaSource, Web: DramaSource> DramaSource for Service<App, Web> {
                 {
                     return website;
                 }
+                if self.routing == Routing::WebsiteFirst
+                    && let Ok(page) = &website
+                {
+                    let [show] = page.items.as_slice() else {
+                        return Err(Error::Shape);
+                    };
+                    if &show.id != id {
+                        return Err(Error::Shape);
+                    }
+                    if show.episodes_complete() {
+                        return website;
+                    }
+                }
                 match app.page(q).await {
                     Ok(mut data) => {
+                        let [show] = data.items.as_mut_slice() else {
+                            return Err(Error::Shape);
+                        };
+                        if &show.id != id {
+                            return Err(Error::Shape);
+                        }
                         if let Ok(site) = website
                             && let Some(web) = site.items.into_iter().find(|x| &x.id == id)
                         {
+                            if self.routing == Routing::WebsiteFirst {
+                                show.total = show.total.max(web.total);
+                                if web.episodes.len() > show.episodes.len() {
+                                    show.episodes = web.episodes;
+                                    show.accessible = web.accessible;
+                                    data.source = site.source;
+                                }
+                            }
                             if !site.related.is_empty() {
                                 data.related = site.related;
                             }
-                            if let Some(show) = data.items.first_mut() {
-                                if show.group.is_none() {
-                                    show.group = web.group
-                                }
-                                if show.people.is_empty() {
-                                    show.people = web.people
-                                }
-                                if show.intro.is_empty() {
-                                    show.intro = web.intro
-                                }
-                                if show.cover.is_empty() {
-                                    show.cover = web.cover
-                                }
+                            if show.group.is_none() {
+                                show.group = web.group
+                            }
+                            if show.people.is_empty() {
+                                show.people = web.people
+                            }
+                            if show.intro.is_empty() {
+                                show.intro = web.intro
+                            }
+                            if show.cover.is_empty() {
+                                show.cover = web.cover
+                            }
+                            if show.tags.is_empty() {
+                                show.tags = web.tags
+                            }
+                            if show.metric.is_empty() {
+                                show.metric = web.metric
                             }
                         }
                         Ok(data)
                     }
-                    Err(e) if permit_fallback(&e) => website.map(|mut p| {
-                        p.note = format!("剧集接口不可用，显示官网公开分集。{e}");
-                        p
-                    }),
+                    Err(e) if permit_fallback(&e) => website.or(Err(e)),
                     Err(e) => Err(e),
                 }
             }
@@ -484,7 +532,7 @@ impl<App: DramaSource, Web: DramaSource> DramaSource for Service<App, Web> {
                     .stream(series, ep, quality)
                     .await
             }
-            Media::Official(_) if !self.isolated => self.web.stream(series, ep, quality).await,
+            Media::Official(_) if !self.isolated() => self.web.stream(series, ep, quality).await,
             _ => Err(Error::Unsupported),
         }
     }
@@ -554,7 +602,7 @@ mod routing {
         Service {
             web,
             app: Some(app),
-            isolated: false,
+            routing: Routing::CatalogueFirst,
         }
     }
     fn unused(_: &Query) -> Result<Page> {
@@ -568,6 +616,136 @@ mod routing {
             source: Feed::Catalogue,
             ..Page::default()
         })
+    }
+    fn detail(total: u32, listed: u32, feed: Feed) -> Page {
+        let episodes = (1..=listed)
+            .map(|number| {
+                let (id, source) = if feed == Feed::Website {
+                    (
+                        format!("public:9000001:{number}"),
+                        Media::Official(String::new()),
+                    )
+                } else {
+                    (format!("9100{number:03}"), Media::Catalogue { number })
+                };
+                Episode {
+                    id,
+                    title: String::new(),
+                    source,
+                }
+            })
+            .collect();
+        Page {
+            source: feed,
+            items: vec![Show {
+                id: "9000001".into(),
+                total,
+                episodes,
+                ..Default::default()
+            }],
+            ..Page::default()
+        }
+    }
+    #[tokio::test]
+    async fn builtin_home_and_hot_rank_keep_their_own_sources() {
+        let mut service = source(
+            LocalSource(|q| match q {
+                Query::Home => empty(q),
+                _ => unused(q),
+            }),
+            LocalSource(|q| match q {
+                Query::Rank(Chart::Hot, 2) => Err(Error::Timeout),
+                Query::Search(term, 2) if term == "热播" => catalogue(q),
+                _ => unused(q),
+            }),
+        );
+        service.routing = Routing::WebsiteFirst;
+        assert_eq!(
+            service.page(&Query::Home).await.unwrap().source,
+            Feed::Website
+        );
+        let hot = service.page(&Query::Rank(Chart::Hot, 2)).await.unwrap();
+        assert_eq!(hot.source, Feed::Catalogue);
+        assert!(hot.note.contains("热播"));
+    }
+    #[tokio::test]
+    async fn website_preview_does_not_truncate_the_episode_picker() {
+        let mut service = source(
+            LocalSource(|_| {
+                let mut preview = detail(79, 3, Feed::Website);
+                preview.items[0].tags.push("家庭".into());
+                Ok(preview)
+            }),
+            LocalSource(|_| Ok(detail(79, 79, Feed::Catalogue))),
+        );
+        service.routing = Routing::WebsiteFirst;
+        let q = Query::Detail("9000001".into());
+        let page = service.page(&q).await.unwrap();
+        let show = &page.items[0];
+        assert_eq!(page.source, Feed::Catalogue);
+        assert_eq!(show.tags, ["家庭"]);
+        assert_eq!(show.episodes.len(), 79);
+        assert_eq!(show.episode_number(4), Some(3));
+        assert_eq!(show.episode_number(79), Some(78));
+        assert!(
+            show.episodes
+                .iter()
+                .all(|ep| matches!(ep.source, Media::Catalogue { .. }))
+        );
+
+        service.app = Some(LocalSource(|_| Err(Error::Timeout)));
+        let page = service.page(&q).await.unwrap();
+        assert_eq!(page.source, Feed::Website);
+        assert_eq!(page.items[0].episodes.len(), 3);
+        assert!(page.note.is_empty());
+        assert!(!page.items[0].episodes_complete());
+
+        service.app = Some(LocalSource(|_| Ok(detail(2, 2, Feed::Catalogue))));
+        let page = service.page(&q).await.unwrap();
+        assert_eq!(page.items[0].total, 79);
+        assert_eq!(page.items[0].episodes.len(), 3);
+        assert_eq!(page.source, Feed::Website);
+        assert!(!page.items[0].episodes_complete());
+    }
+    #[tokio::test]
+    async fn website_first_stops_on_complete_lists_and_denials() {
+        let q = Query::Detail("9000001".into());
+        let mut service = source(
+            LocalSource(|_| Ok(detail(3, 3, Feed::Website))),
+            LocalSource(unused),
+        );
+        service.routing = Routing::WebsiteFirst;
+        assert_eq!(service.page(&q).await.unwrap().source, Feed::Website);
+        service.web = LocalSource(|_| {
+            let mut page = detail(3, 3, Feed::Website);
+            page.items[0].episodes[2].id = "public:9000001:4".into();
+            Ok(page)
+        });
+        service.app = Some(LocalSource(|_| Ok(detail(4, 4, Feed::Catalogue))));
+        assert_eq!(
+            service.page(&q).await.unwrap().items[0].episode_number(4),
+            Some(3)
+        );
+        service.app = Some(LocalSource(unused));
+        service.web = LocalSource(|_| Err(Error::Authorization));
+        assert!(matches!(service.page(&q).await, Err(Error::Authorization)));
+        service.web = LocalSource(|_| Err(Error::Busy));
+        assert!(matches!(service.page(&q).await, Err(Error::Busy)));
+    }
+    #[tokio::test]
+    async fn external_catalogue_keeps_priority_and_mismatched_series_are_rejected() {
+        let q = Query::Detail("9000001".into());
+        let mut service = source(
+            LocalSource(|_| Ok(detail(3, 3, Feed::Website))),
+            LocalSource(|_| Ok(detail(3, 3, Feed::Catalogue))),
+        );
+        assert_eq!(service.page(&q).await.unwrap().source, Feed::Catalogue);
+        service.app = Some(LocalSource(|_| {
+            let mut other = detail(3, 3, Feed::Catalogue);
+            other.items[0].id = "9000002".into();
+            Ok(other)
+        }));
+        assert!(matches!(service.page(&q).await, Err(Error::Shape)));
     }
 
     #[tokio::test]
@@ -589,7 +767,7 @@ mod routing {
     #[tokio::test]
     async fn isolated_never_visits_website() {
         let mut s = source(LocalSource(unused), LocalSource(catalogue));
-        s.isolated = true;
+        s.routing = Routing::Isolated;
         for q in [
             Query::Home,
             Query::Search("晚霞".into(), 1),
@@ -665,7 +843,7 @@ mod routing {
         let s = source(LocalSource(empty), LocalSource(|_| Err(Error::Timeout)));
         let page = s.page(&Query::Detail("9000001".into())).await.unwrap();
         assert_eq!(page.source, Feed::Website);
-        assert!(page.note.contains("官网"));
+        assert!(page.note.is_empty());
         let s = source(
             LocalSource(unused),
             LocalSource(|q| match q {

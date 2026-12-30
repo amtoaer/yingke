@@ -622,71 +622,35 @@ fn actors(s: &S, t: T, l: &Layout, people: Vec<&Person>) -> El {
     }
     out
 }
-fn stars(s: &S, t: T, l: &Layout) -> El {
+fn stars(s: &S, t: T, l: &Layout, filter: People) -> El {
     let mut out = col().w(l.w).gap(22.);
-    if s.options.source.has_catalogue()
-        && let R::Stars(filter, _) = s.route
-    {
-        let mut tabs = row().gap(8.);
-        for (i, g) in People::ALL.into_iter().enumerate() {
-            tabs = tabs.child(chip(
-                t,
-                format!("people-{i}"),
-                g.name(),
-                g == filter,
-                move |s, _| s.go(R::Stars(g, 1)),
-            ))
-        }
-        out = out.child(tabs);
-        if !s.page.actors.is_empty() {
-            out = out.child(actors(s, t, l, s.page.actors.iter().collect()));
-        } else if !s.loading && s.error.is_none() {
-            out = out.child(empty(s, t, l, "暂无上榜演员", "可以切换筛选条件"));
-        }
-        return out.child(pagination(s, t));
-    }
-    let mut seen = HashSet::new();
-    for (i, x) in s.page.items.iter().enumerate() {
-        let people = x
-            .people
-            .iter()
-            .filter(|a| seen.insert(a.id.clone()))
-            .take(if l.narrow { 3 } else { 7 })
-            .collect::<Vec<_>>();
-        if people.is_empty() {
-            continue;
-        }
-        let id = x.id.clone();
-        out = out
-            .child(role(
-                row()
-                    .gap(8.)
-                    .center_y()
-                    .child(label(&x.title, 17., 610., t["foreground"]))
-                    .child(icon(&RIGHT, 16.).color(t["muted-foreground"])),
-                t,
-                format!("cast-link{i}"),
-                "查看剧目",
-                move |s, _| s.go(R::Detail(id.clone())),
-            ))
-            .child(actors(s, t, l, people))
-            .child(rule(t));
-    }
-    if seen.is_empty() && !s.loading && s.error.is_none() {
-        out = out.child(empty(
-            s,
+    let mut tabs = row().gap(8.);
+    for (i, g) in People::ALL.into_iter().enumerate() {
+        tabs = tabs.child(chip(
             t,
-            l,
-            "暂无演员资料",
-            "可从剧集详情查看已收录的演员",
+            format!("people-{i}"),
+            g.name(),
+            g == filter,
+            move |s, _| s.go(R::Stars(g, 1)),
         ))
     }
-    out
+    out = out.child(tabs);
+    if !s.page.actors.is_empty() {
+        out = out.child(actors(s, t, l, s.page.actors.iter().collect()));
+    } else if !s.loading && s.error.is_none() {
+        out = out.child(empty(s, t, l, "暂无上榜演员", "可以切换筛选条件"));
+    }
+    out.child(pagination(s, t))
 }
 pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: bool) -> El {
     let count = x.episodes.len();
     let mut list = col().w(w).gap(9.);
-    let blocks = count.div_ceil(24);
+    // Keep the narrow player panel and unusually long lists bounded.
+    let blocks = if !watching && !x.local() && count <= 240 {
+        1
+    } else {
+        count.div_ceil(24)
+    };
     let block = s.block.min(blocks.saturating_sub(1));
     if blocks > 1 {
         let mut tabs = row().w(w).center_y().gap(3.);
@@ -726,9 +690,14 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
     }
     let cell = (w + 8.) / cols as f32 - 8.;
     let last = s.lib.history.get(&x.id).and_then(|p| p.locate(x));
-    for start in (block * 24..(block * 24 + 24).min(count)).step_by(cols) {
+    let end = if blocks > 1 {
+        (block * 24 + 24).min(count)
+    } else {
+        count
+    };
+    for start in (block * 24..end).step_by(cols) {
         let mut lane = row().gap(8.);
-        for idx in start..(start + cols).min(count).min(block * 24 + 24) {
+        for idx in start..(start + cols).min(end) {
             let id = x.id.clone();
             let now = if watching {
                 s.player.index == idx
@@ -811,7 +780,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
             format!(
                 "{}{}",
                 meta(x),
-                if !x.local() && x.total > 0 {
+                if !x.local() && x.total > 0 && (!x.tags.is_empty() || !x.metric.is_empty()) {
                     format!("    /    全 {} 集", x.total)
                 } else {
                     String::new()
@@ -967,20 +936,6 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
             false,
         ));
     } else if !x.local() {
-        let note = if x.episodes.is_empty() {
-            "暂未收到分集信息，可以刷新或关联片源。".to_string()
-        } else if x.has_catalogue() {
-            format!(
-                "已收录 {} / {} 集，选择分集后获取播放地址。",
-                x.episodes.len(),
-                x.total
-            )
-        } else {
-            format!(
-                "官网列出 {} 集，选集后将检查本集能否在映刻播放。",
-                x.episodes.len()
-            )
-        };
         let key = x.id.clone();
         let key2 = key.clone();
         let web = id.to_string();
@@ -990,7 +945,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
                 t,
                 "web",
                 Some(&EXTERNAL),
-                "红果官网",
+                "浏览器打开",
                 false,
                 move |s, _| s.open_public(&web, &format!("/player/{web}")),
             ));
@@ -1025,21 +980,34 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
             ))
         }
         let key3 = id.to_string();
-        let mut heading = row().w(l.w).center_y().child(sub(t, "选集与片源"));
-        if s.bound(id).is_some() {
-            heading = heading.child(space()).child(chip(
-                t,
-                "detach",
-                "解除关联",
-                false,
-                move |s, _| s.detach(&key3),
-            ));
-        }
-        let mut section = col()
+        let complete = x.episodes_complete();
+        let count = if complete {
+            format!("全 {} 集", x.total)
+        } else if s.options.offline {
+            "联网后可加载分集".into()
+        } else if x.total > 0 {
+            format!("已加载 {} / {} 集", x.episodes.len(), x.total)
+        } else {
+            "暂未加载分集".into()
+        };
+        let mut heading = row()
             .w(l.w)
-            .gap(12.)
-            .child(heading)
-            .child(hint(t, note).w(l.w).wrap());
+            .center_y()
+            .gap(9.)
+            .child(sub(t, "选集"))
+            .child(hint(t, count))
+            .child(space());
+        if !complete && !s.options.offline && !s.loading && s.error.is_none() {
+            heading = heading.child(chip(t, "reload-episodes", "重新加载", false, |s, _| {
+                s.reload(true)
+            }));
+        }
+        if s.bound(id).is_some() {
+            heading = heading.child(chip(t, "detach", "解除关联", false, move |s, _| {
+                s.detach(&key3)
+            }));
+        }
+        let mut section = col().w(l.w).gap(12.).child(heading);
         if !x.episodes.is_empty() {
             section = section.child(episodes(s, t, x, l.w, if l.narrow { 6 } else { 12 }, false));
         }
@@ -1270,7 +1238,6 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     let title = match &s.route {
         R::Library(..) => "分类",
         R::Charts(..) => "短剧排行榜",
-        R::Stars(..) if !s.options.source.has_catalogue() => "热播剧主演",
         R::Stars(..) => "剧星榜",
         R::Saved => "我的追剧",
         R::Local => "本地片库",
@@ -1302,15 +1269,15 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         }
         b = b.child(header);
     }
+    if s.loading && matches!(s.route, R::Detail(_)) {
+        return b.child(hint(t, "正在加载剧集和分集…"));
+    }
     if s.page.source == Feed::Catalogue
+        && matches!(s.options.source, Source::Api { .. })
         && !s.loading
-        && matches!(s.route, R::Detail(..) | R::Home | R::Search(..))
+        && matches!(s.route, R::Home | R::Search(..))
     {
-        let label = match s.options.source {
-            Source::App { .. } => "来源  ·  红果 App",
-            _ => "来源  ·  已配置的剧集服务",
-        };
-        b = b.child(hint(t, label))
+        b = b.child(hint(t, "来源  ·  已配置的剧集服务"))
     }
     if let Some(e) = &s.error {
         b = b.child(
@@ -1342,7 +1309,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     b.child(match &s.route {
         R::Home => home(s, t, l),
         R::Charts(c, _) => charts(s, t, l, *c),
-        R::Stars(..) => stars(s, t, l),
+        R::Stars(filter, _) => stars(s, t, l, *filter),
         R::History => history(s, t, l),
         R::Detail(id) => detail(s, t, l, id),
         R::Themes | R::Settings | R::Keys => preferences::page(s, t, l),

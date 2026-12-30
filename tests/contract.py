@@ -18,6 +18,7 @@ import time
 from urllib.parse import urlsplit, parse_qs
 
 SID = "9000000000000000001"
+LONG_SID = "9000000000000000079"
 ACTOR = "9000000000000000301"
 sample = Path("samples/暮色列车.mp4")
 counts = collections.Counter()
@@ -81,6 +82,13 @@ def data(path,q):
         return 200,dict(actor={**actor(i),"related_celebrities":[actor((i+1)%6),actor((i+2)%6)]})
     if path.startswith("/api/series/"):
         sid=path.split("/")[-1]
+        if sid == LONG_SID:
+            show = series(0)
+            show.update(series_id=sid, episode_count=79, total=79,
+                        celebrities=[dict(actor(i), role=role) for i, role in enumerate(["列车长", "旅客", "站务员"])],
+                        episodes=[dict(series_id=sid, vid=vid(1000+j), vid_index=j)
+                                  for j in range(79, 0, -1)])
+            return 200, show
         i=int(sid)-int(SID)
         show=series(i)
         return 200,dict(**show,total=6,celebrities=[dict(actor(i),role=role) for i,role in enumerate(["列车长","旅客","站务员"])],
@@ -93,6 +101,9 @@ def data(path,q):
         return 200,dict(series_id=sid,episode_id=eid,items=items[::-1],total=len(items),success=True)
     if path.startswith("/api/play/"):
         eid=path.split("/")[-1]
+        if eid == vid(1079):
+            counts["play 79"] += 1
+            return 404, {}
         i=int(eid)-int(SID)-100
         num=i%10
         sid=str(int(SID)+i//10)
@@ -258,6 +269,12 @@ def run(env):
         case("business-catalog","--catalog")
         assert counts["search"] and counts["series"] and counts["actors"]>=3 and counts["catalog"]>=3
         assert counts["play"]==plays, "browsing must not prefetch media"
+        before = counts["series"]
+        env["MODE"] = "1280x1150"
+        case("business-episodes", "--show", LONG_SID)
+        assert counts["series"] == before + 1
+        assert counts["play"] == plays + 1 and counts["play 79"] == 1
+        print("PASS 79 episodes in one detail response, last button selected, no prefetch")
     for db in (root/"data").rglob("*.sqlite3"):
         with sqlite3.connect(db) as c:
             print("database",c.execute("select idx,round(position,2),done from progress order by idx").fetchall())

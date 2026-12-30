@@ -3,6 +3,7 @@ pub mod ipc;
 mod library;
 pub use library::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Person {
@@ -89,6 +90,23 @@ impl Show {
             .first()
             .is_some_and(|e| matches!(e.source, Media::Catalogue { .. }))
     }
+    pub fn progress_id(&self, index: usize) -> Option<Cow<'_, str>> {
+        let episode = self.episodes.get(index)?;
+        Some(if episode.remote() {
+            Cow::Owned(format!("episode:{}:{}", self.id, episode.number(index)))
+        } else {
+            Cow::Borrowed(&episode.id)
+        })
+    }
+    pub fn episodes_complete(&self) -> bool {
+        self.total > 0
+            && self.episodes.len() == self.total as usize
+            && self
+                .episodes
+                .iter()
+                .enumerate()
+                .all(|(i, ep)| ep.number(i) as usize == i + 1)
+    }
     pub fn episode_number(&self, n: u32) -> Option<usize> {
         self.episodes
             .iter()
@@ -123,36 +141,19 @@ impl Progress {
             0.
         }
     }
-    fn other_source_matches(&self, series: &str, ep: &Episode) -> bool {
-        let Some(n) = u32::try_from(self.index)
-            .ok()
-            .and_then(|i| i.checked_add(1))
-        else {
-            return false;
-        };
-        let (public, vid) = match &ep.source {
-            Media::Official(_) => (&ep.id, &self.episode_id),
-            Media::Catalogue { number } if *number == n => (&self.episode_id, &ep.id),
-            _ => return false,
-        };
-        !series.is_empty()
-            && !vid.is_empty()
-            && vid.bytes().all(|c| c.is_ascii_digit())
-            && public
-                .strip_prefix("public:")
-                .and_then(|id| id.split_once(':'))
-                .is_some_and(|(id, number)| id == series && number.parse() == Ok(n))
-    }
     pub fn locate(&self, show: &Show) -> Option<usize> {
-        show.episode_index(&self.episode_id).or_else(|| {
-            let mut candidates = show
-                .episodes
-                .iter()
-                .enumerate()
-                .filter(|(_, ep)| self.other_source_matches(&show.id, ep));
-            let (index, _) = candidates.next()?;
-            candidates.next().is_none().then_some(index)
-        })
+        if show.local() {
+            return show.episode_index(&self.episode_id);
+        }
+        let number = u32::try_from(self.index).ok()?.checked_add(1)?;
+        let mut candidates = show
+            .episodes
+            .iter()
+            .enumerate()
+            .filter(|(i, ep)| ep.remote() && ep.number(*i) == number);
+        let (index, _) = candidates.next()?;
+        (candidates.next().is_none() && show.progress_id(index)? == self.episode_id)
+            .then_some(index)
     }
     pub fn resume_target(&self, show: &Show) -> Option<(usize, f64)> {
         let i = self.locate(show)?;
@@ -376,12 +377,16 @@ mod tests {
             let from = series(web);
             let mut to = series(!web);
             let mut p = Progress {
-                episode_id: from.episodes[1].id.clone(),
+                episode_id: from.progress_id(1).unwrap().into_owned(),
                 index: 3,
                 position: 37.,
                 ..Default::default()
             };
             assert_eq!(p.resume_target(&to), Some((1, 37.)));
+            let mut renamed = series(false);
+            renamed.episodes[1].id = "909904".into();
+            renamed.episodes.remove(0);
+            assert_eq!(p.resume_target(&renamed), Some((0, 37.)));
             p.completed = true;
             assert_eq!(p.resume_target(&to), Some((2, 0.)));
             to.episodes.pop();
@@ -395,7 +400,7 @@ mod tests {
             to.episodes.truncate(1);
             assert_eq!(p.resume_target(&to), None);
             p.index = 0;
-            assert_eq!(p.resume_target(&from), Some((1, 37.)));
+            assert_eq!(p.resume_target(&from), None);
         }
     }
 }

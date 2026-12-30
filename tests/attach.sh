@@ -1,7 +1,7 @@
 sleep 3
 snap before-link
 # Offline summaries keep the count and omit remote per-episode links.
-click 425 876
+click 425 846
 wait_match 'PASS file chooser returned test playlist' 12
 sleep 2.7
 snap attached

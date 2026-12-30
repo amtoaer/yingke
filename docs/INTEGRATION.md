@@ -40,7 +40,7 @@
 
 ## 2　全 Rust 的替换点
 
-桌面程序的装配入口只有 `crates/desktop/src/sources.rs`。默认这里选择 `Api`。它和官网的 `Provider` 都实现了 `crates/hongguo/src/service.rs` 中的 `DramaSource`。你可以在 Rust 进程内使用自己的授权客户端，运行时不需要额外的本地服务。
+桌面程序的装配入口只有 `crates/desktop/src/sources.rs`。桌面默认通过 `Service::website_first` 组合官网与 App，官网分集不全时使用 App 目录。指定 `--api` 时仍优先使用外部服务的分集。业务客户端 `Api` 和官网的 `Provider` 都实现了 `crates/hongguo/src/service.rs` 中的 `DramaSource`。你可以在 Rust 进程内使用自己的授权客户端，运行时不需要额外的本地服务。
 
 从源码根目录可以先直接运行 [Rust 示例](REPORT.html#rust-example)（`crates/hongguo/examples/in_process.rs`）。它只依赖工作区现有 crate。示例在内存中提供第 1、4 集，验证不会跨过缺集自动连播，第 4 集能收到 1.5 秒处的一条弹幕，播放请求明确返回 `AUTH_REQUIRED`。不启动 GUI，也不访问网络。首次编译需预先取齐 Cargo 依赖。
 
@@ -74,7 +74,7 @@
 | 官网公开播放条件与 MP4 检查 | `crates/hongguo/src/play.rs` 的 `public_offer`、`check_mp4`、`mp4_init` |
 | 导航取消和缓存 | `crates/desktop/src/net.rs` 的 `fetch`、`clean`、`Network::start` |
 | 从详情到播放器 | `crates/desktop/src/state.rs` 的 `remote_start`、`apply_update`，以及 `playback.rs` 的 `launch`、`start_pending`、`resolved`、`poll_player` |
-| 续看与跨集顺序 | `crates/core/src/lib.rs` 的 `Progress::resume`、`Show::next_episode`，以及 `crates/store/src/lib.rs` |
+| 续看与跨集顺序 | `crates/core/src/lib.rs` 的 `Show::progress_id`、`Progress::resume_target`、`Show::next_episode`，以及 `crates/store/src/lib.rs` |
 | 到达 libmpv 后没有画面 | `crates/desktop/src/bridge.rs`、`crates/mpv/src/main.rs`，先按 I 看实际解码器和导入路径 |
 | 可重复的测试响应 | `tests/contract.py` 的 `data`、`check_cli` 和 `tests/business*.sh` |
 
@@ -158,12 +158,12 @@ ACTOR='9000000000000000301'
 
 - 服务根地址可以带部署前缀，例如 `https://catalogue.example/v1` 会访问 `/v1/api/…`。仅使用 HTTPS，回环开发服务的业务 JSON 也可使用 HTTP。地址不带用户名、密码、查询串或片段。业务请求不跟随重定向，不读取浏览器会话，不附加账户凭据。现有内置适配器适用于已经过访问控制、允许当前调用者直接读取的接口。
 - 业务连接超时为 5 秒，单次请求最长 12 秒，JSON 上限 4,000,000 字节。建议一页不超过 200 部剧或 100 名演员，列表页码 1 至 50，演员作品最多 100 页。资料和作品的演员 ID、页码或偏移量必须对应。
-- ID 按十进制字符串传递，长度 6 至 30 位。列表中的 `series_id`、`series_title` 对应 `Show.id` 和 `Show.title`。分集使用 `vid` 做稳定标识，`vid_index` 为从 1 起的显示集号。客户端按集号排序，拒绝重复、越界或串剧。只在下一条的集号恰好加 1 时自动连播。搜索框直接输入 ID 需至少 15 位，较短的测试 ID 可用 `--show`。
+- ID 按十进制字符串传递，长度 6 至 30 位。列表中的 `series_id`、`series_title` 对应 `Show.id` 和 `Show.title`。分集请求使用当前目录中的 `vid`，`vid_index` 为从 1 起的真实集号。客户端按集号排序，拒绝重复、越界或串剧。只在下一条的集号恰好加 1 时自动连播。搜索框直接输入 ID 需至少 15 位，较短的测试 ID 可用 `--show`。
 - 媒体须为获准直接使用的 HTTPS MP4，路径以 `.mp4` 结尾。内置来源接受业务服务同源或 `https://hongguoduanju.com` 同源的资源。HTTP 回环开发服务可指向同主机的 HTTPS 媒体。仅限当前授权源，不能用任意第三方图片域名。临时查询串可随媒体地址保留在内存，不进入观看记录。
 - 播放信息需明确 `encrypted=false` 或 `protected=false`，该声明只描述媒体状态，许可由服务方核实。每个候选清晰度独立检查。自动模式采用第一个有效候选，手动模式优先精确命中，其次选不高于目标的最接近项。若全部较高，取最低可用项。服务不提供多档时，实际播放清晰度可能与选项不同。
 - 文件头检查发起一次有界 Range GET，要求状态 200 或 206 和媒体类型 `video/mp4`，前 512 KiB 内要有完整、可识别、无保护标记的前置 MP4 初始化信息。为保证拖动，建议支持 206 和按位置重新取流。播放器随后会重新打开地址，单次读取后即失效的地址不适用。当前未支持从这个业务接口播放 HLS、DASH、分片 MP4 或需要额外请求头的资源。
 - 弹幕时间为秒，范围 0 至 86400，文本最长 100 个字符。按毫秒和文本去重，按时间排序后保留前 4000 条。已有部分有效结果时允许标记 `partial`，超过容量或服务端裁切时标记 `truncated`。列表为空不表示网络故障。
-- 播放地址、播放许可和在线弹幕不持久化。观看记录只需稳定分集 ID、可读集号、时间、时长和完成状态。刷新详情时重新匹配 ID。每个服务地址和运行模式拥有单独的 SQLite 资料目录，测试时固定服务根地址和启动模式。
+- 播放地址、播放许可和在线弹幕不持久化。在线进度以剧 ID 和实际集号为键，保存播放位置、时长和完成状态。刷新详情后即使 `vid` 改变，同剧同集也能续看。内置红果共用一份 SQLite 资料，外部服务按根地址和模式分别保存。
 
 ## 4　故障定位
 
@@ -197,7 +197,7 @@ ACTOR='9000000000000000301'
 | `NETWORK`、`TIMEOUT`、`HTTP` | 域名、TLS 信任链、超时和状态码 | 报告服务错误，部分只读页面可显示已标注的缓存 |
 | `TOO_LARGE` | 页大小、图片体积、弹幕数量 | 超出边界即停止读取 |
 | `play` 返回成功但画面没有出现 | 是否能二次读取、libmpv 与 GPU 驱动、是否有活动桌面输出 | 用 `--window` 测独立窗口，用 `--hwdec no` 分离硬解故障。软件解码可能受 CPU 配额影响 |
-| 重启后找不到进度 | 来源模式和根地址是否一致，分集 ID 是否稳定，是否开启续看 | 查找同一分集 ID，不将不同来源的进度强行合并 |
+| 重启后找不到进度 | 剧 ID、实际集号、续看设置，外部服务另核对地址和模式 | 在线进度跟随剧 ID 和集号。缺集或集号重复时停在选集页。旧在线进度不迁移 |
 
 ### 最少还要向内容方确认的事项
 

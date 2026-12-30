@@ -313,9 +313,12 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
                 t,
                 match &s.options.source {
                     _ if s.options.offline => "离线时只读取本地视频同名的 .danmaku.json 文件。",
-                    Source::Website => "本地视频读取同名 .danmaku.json 文件。官网公开内容没有在线弹幕。",
-                    Source::App { .. } => "红果 App 按集获取弹幕。本地视频读取同名 .danmaku.json 文件。",
-                    Source::Api { .. } => "剧集服务按集获取弹幕。本地视频读取同名 .danmaku.json 文件。",
+                    Source::Hongguo => {
+                        "在线播放时按集获取弹幕。本地视频读取同名 .danmaku.json 文件。"
+                    }
+                    Source::Api { .. } => {
+                        "剧集服务按集获取弹幕。本地视频读取同名 .danmaku.json 文件。"
+                    }
                 },
             )
             .w(w)
@@ -343,11 +346,11 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
                 t,
                 match &s.options.source {
                     _ if s.options.offline => "离线模式 · 本地片库与当前来源已缓存的目录",
-                    Source::Website => "红果官网 · 公开且可直接播放的集数可在应用内观看，其余集数请前往官方播放器。",
-                    Source::App { only: true } => "仅红果 App · 与官网共用追剧和进度，目录缓存独立。",
-                    Source::App { only: false } => "红果官网与 App · 搜索优先查官网，追剧和进度共用。",
+                    Source::Hongguo => "红果短剧",
                     Source::Api { only: true, .. } => "仅剧集服务 · 追剧和进度单独保存。",
-                    Source::Api { only: false, .. } => "官网与剧集服务 · 搜索优先查官网，追剧和进度单独保存。",
+                    Source::Api { only: false, .. } => {
+                        "官网与剧集服务 · 搜索优先查官网，追剧和进度单独保存。"
+                    }
                 },
             )
             .w(w)

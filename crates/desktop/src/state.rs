@@ -103,11 +103,7 @@ impl Options {
                             .unwrap_or_default(),
                     };
                 }
-                Some("--app" | "--app-only") => {
-                    o.source = Source::App {
-                        only: arg == "--app-only",
-                    };
-                }
+                Some("--app") => o.source = Source::Hongguo,
                 Some("--stars") => o.page = Route::Stars(People::All, 1),
                 Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
                 Some("--actor") => {
@@ -156,6 +152,10 @@ impl Options {
                 }
                 Some("--local") => o.page = Route::Local,
                 Some("--history") => o.page = Route::History,
+                Some(flag) if flag.starts_with("--") => {
+                    eprintln!("不支持的启动参数。请使用 yingke --help 查看可用选项。");
+                    std::process::exit(2);
+                }
                 _ => o.file = Some(arg.into()),
             }
         }
@@ -423,7 +423,19 @@ impl State {
                         if self.pages.len() >= 28 {
                             self.pages.clear();
                         }
-                        self.pages.insert(self.route.clone(), self.page.clone());
+                        let incomplete = !self.options.offline
+                            && matches!(self.options.source, Source::Hongguo)
+                            && matches!(self.route, Route::Detail(_))
+                            && self
+                                .page
+                                .items
+                                .first()
+                                .is_none_or(|show| !show.episodes_complete());
+                        if incomplete {
+                            self.pages.remove(&self.route);
+                        } else {
+                            self.pages.insert(self.route.clone(), self.page.clone());
+                        }
                         if let Route::Detail(id) = self.route.clone()
                             && let Some(n) = self.options.watch.take()
                         {
@@ -792,7 +804,7 @@ impl State {
             if let Some(saved) = self.lib.history.get(id).filter(|_| self.settings().resume) {
                 let Some(target) = saved.resume_target(show) else {
                     let last = saved.index.saturating_add(1);
-                    let message = format!("上次看到第 {last} 集，当前来源无法自动续看，请重新选集");
+                    let message = format!("上次看到第 {last} 集，暂时无法续看，请重新选集");
                     if !matches!(&self.route, Route::Detail(current) if current == id) {
                         self.go(Route::Detail(id.into()));
                     }
@@ -807,14 +819,14 @@ impl State {
             (idx, 0.)
         } else {
             let listed = show.episodes.len();
-            self.page.note = format!("当前来源未列出第 {n} 集的播放入口。请选择已有的分集。");
+            self.page.note = format!("暂时未找到第 {n} 集，请重新加载分集或选择其他集。");
             if self.options.metrics {
                 eprintln!("requested episode unavailable ep={n} listed={listed}")
             }
             return;
         };
         if show.episodes.is_empty() {
-            self.notify("当前没有可用的分集入口");
+            self.notify("暂时没有可用的分集");
             return;
         }
         self.play(id, idx, pos)
@@ -924,27 +936,21 @@ mod tests {
     fn sources_scope_cache_history_and_available_charts() {
         let parse = |args: &[&str]| Options::from_args(args.iter().map(Into::into)).source;
         let paths = |s: &Source| s.paths(Path::new("data"), Path::new("cache"));
-        let site = parse(&[]);
-        let mixed = parse(&["--app"]);
-        let app = parse(&["--app-only"]);
+        let builtin = parse(&[]);
+        assert!(matches!(builtin, Source::Hongguo));
+        assert_eq!(paths(&builtin), paths(&parse(&["--app"])));
+        assert_eq!(paths(&builtin), paths(&parse(&["--show", "9000001"])));
         let api = parse(&["--api", "https://example.test"]);
         let only = parse(&["--api-only", "https://example.test"]);
-        assert!(!site.has_catalogue());
-        for source in [&mixed, &app, &api, &only] {
-            assert!(source.has_catalogue());
-        }
-        for source in [&site, &mixed, &api] {
-            assert_eq!(source.charts(), Chart::ALL);
-        }
-        for source in [&app, &only] {
-            assert_eq!(
-                source.charts(),
-                [Chart::Hot, Chart::Real, Chart::Comic, Chart::Ai]
-            );
-        }
-        let (db, _) = paths(&site);
-        assert_eq!(db, paths(&mixed).0);
-        assert_eq!(db, paths(&app).0);
+        assert_eq!(builtin.charts(), Chart::ALL);
+        assert_eq!(api.charts(), Chart::ALL);
+        assert_eq!(
+            only.charts(),
+            [Chart::Hot, Chart::Real, Chart::Comic, Chart::Ai]
+        );
+        let (db, cache) = paths(&builtin);
+        assert_eq!(db, Path::new("data/library.sqlite3"));
+        assert_eq!(cache, Path::new("cache/catalogue-v3/mixed"));
         assert_ne!(db, paths(&api).0);
         assert_ne!(paths(&api).0, paths(&only).0);
         assert_eq!(
@@ -955,10 +961,43 @@ mod tests {
             paths(&api).0,
             paths(&parse(&["--api", "https://other.test"])).0
         );
-        let caches: HashSet<_> = [&site, &mixed, &app, &api, &only]
-            .map(|s| paths(s).1)
-            .into();
-        assert_eq!(caches.len(), 5);
+        let caches: HashSet<_> = [&builtin, &api, &only].map(|s| paths(s).1).into();
+        assert_eq!(caches.len(), 3);
+    }
+    #[test]
+    fn incomplete_detail_is_retried_but_a_full_list_is_reused() {
+        use yingke_core::{Episode, Media};
+        harness("retry-detail", |s, _| {
+            s.options.offline = false;
+            let id = "9000001";
+            let route = Route::Detail(id.into());
+            let page = |count: u32| Page {
+                items: vec![Show {
+                    id: id.into(),
+                    total: 79,
+                    episodes: (1..=count)
+                        .map(|number| Episode {
+                            id: format!("9000{number:03}"),
+                            title: String::new(),
+                            source: Media::Catalogue { number },
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            s.go(route.clone());
+            assert!(s.apply_update(Update::page(s.generation, Ok(page(3)))));
+            assert!(!s.pages.contains_key(&route));
+            s.go(Route::Home);
+            s.go(route.clone());
+            assert!(s.page.items.is_empty());
+            assert!(s.apply_update(Update::page(s.generation, Ok(page(79)))));
+            s.go(Route::Home);
+            s.go(route);
+            assert_eq!(s.page.items[0].episode_number(79), Some(78));
+            assert_eq!(s.lib.shows[id].episodes.len(), 79);
+        });
     }
     #[test]
     fn fresh_detail_resumes_its_real_episode_or_waits_for_selection() {
@@ -969,7 +1008,7 @@ mod tests {
             s.lib.update(
                 id,
                 Progress {
-                    episode_id: "public:9000001:4".into(),
+                    episode_id: "episode:9000001:4".into(),
                     index: 3,
                     position: 37.,
                     ..Default::default()
@@ -1109,7 +1148,10 @@ mod tests {
             assert!(s.list().is_empty());
             s.page.note = "当前只检索公开目录和本地片库".into();
             assert_eq!(s.list().len(), 1);
-            s.options.source = Source::App { only: true };
+            s.options.source = Source::Api {
+                root: "https://example.test".into(),
+                only: true,
+            };
             assert!(s.list().is_empty());
         })
     }

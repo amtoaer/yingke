@@ -1,10 +1,15 @@
-sleep 13
+wait_match 'source=(Website|Catalogue) entries=1 .*episodes=[1-9]' 50
+sleep 8
 snap season
 click 677 245
 sleep .75
 snap followed
 # The separate official-site button is the only external action here.
-click 303 890
+listed=$(sed -n 's/^source=.*episodes=\([0-9]*\)$/\1/p' "$log" | head -n1)
+# The button follows the grid. Partial lists also have a taller retry control.
+y=$((874 + (listed - 1) / 12 * 49))
+if (( listed == 79 )); then y=$((y-10)); fi
+click 303 "$y"
 sleep 1
 grep -q '^first$' "$OUTCOME"
 click 312 615

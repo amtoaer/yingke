@@ -209,6 +209,11 @@ async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply
             }
             Ok(p)
         }
+        Err(yingke_hongguo::Error::App(_) | yingke_hongguo::Error::Empty)
+            if matches!(q, Query::Detail(_)) =>
+        {
+            Err("暂时无法加载分集，请稍后重试".into())
+        }
         Err(
             e @ (yingke_hongguo::Error::Authorization
             | yingke_hongguo::Error::Protected

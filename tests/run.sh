@@ -34,10 +34,24 @@ for suite in "$@"; do
             TEST_DIR="$root/preferences" python3 tests/contract.py "$bin" preferences
             ;;
         public)
-            run_case public public-ui
-            PUBLIC_START=public-ui run_case public public-resume --show 7481108346636864536 --continue --paused
-            MODE=1280x1030 run_case missing public-missing --show 7481108346636864536 --episode 4
-            run_case end public-end --show 7481108346636864536 --episode 1
+            # Exercise website fallback without enabling a separate mode in the player.
+            # BaseHTTPRequestHandler returns 501 for GET and never supplies media.
+            coproc UNAVAILABLE { exec python3 -u -c '
+from http.server import HTTPServer, BaseHTTPRequestHandler
+with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+    print(f"http://127.0.0.1:{server.server_port}")
+    server.serve_forever()
+' 2>/dev/null; }
+            stub=$UNAVAILABLE_PID
+            trap 'kill "$stub" 2>/dev/null || :' EXIT
+            read -rt 5 -u "${UNAVAILABLE[0]}" api
+            run_case public public-ui --api "$api"
+            PUBLIC_START=public-ui run_case public public-resume --api "$api" --show 7481108346636864536 --continue --paused
+            MODE=1280x1030 run_case missing public-missing --api "$api" --show 7481108346636864536 --episode 4
+            run_case end public-end --api "$api" --show 7481108346636864536 --episode 1
+            kill "$stub"
+            wait "$stub" || :
+            trap - EXIT
             ;;
         worker)
             python3 tests/worker.py "$pair/yingke-mpv" samples/暮色列车.mp4
@@ -88,7 +102,7 @@ for suite in "$@"; do
             run_case crash recover samples/暮色列车.mp4
             ;;
         web)
-            MODE=1280x1030 run_case web follow --show 7481108346636864536
+            MODE=1280x1330 run_case web follow --show 7481108346636864536
             run_case web browse
             run_case web remember --offline --show 7481108346636864536
             MODE=760x690 run_case web home --offline --local

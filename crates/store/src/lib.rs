@@ -37,20 +37,7 @@ impl Library {
         self.episodes.get(id)?.get(episode)
     }
     pub fn progress_for(&self, show: &Show, index: usize) -> Option<&Progress> {
-        let ep = show.episodes.get(index)?;
-        let saved = self.episodes.get(&show.id)?;
-        let exact = saved.get(&ep.id);
-        if !ep.remote() {
-            return exact;
-        }
-        let number = ep.number(index);
-        saved
-            .values()
-            .filter(|p| p.index.checked_add(1) == Some(number as usize))
-            .filter(|p| exact.is_none_or(|old| p.updated > old.updated))
-            .filter(|p| p.locate(show) == Some(index))
-            .max_by_key(|p| p.updated)
-            .or(exact)
+        self.episode(&show.id, &show.progress_id(index)?)
     }
     pub fn update(&mut self, id: &str, p: Progress) {
         let saved = self.episodes.entry(id.to_owned()).or_default();
@@ -150,7 +137,11 @@ impl Db {
                 lib.shows.insert(show.id.clone(), show);
             }
         }
-        let mut stmt=self.0.prepare("SELECT show_id,episode_id,idx,position,duration,done,updated FROM progress ORDER BY updated,rowid")?;
+        let mut stmt = self.0.prepare(
+            "SELECT show_id,episode_id,idx,position,duration,done,updated FROM progress
+             WHERE show_id GLOB 'local:*' OR episode_id GLOB 'episode:*'
+             ORDER BY updated,rowid",
+        )?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
             lib.update(
@@ -323,7 +314,8 @@ mod tests {
             s.submit(Write::Progress(
                 id.clone(),
                 Progress {
-                    episode_id: "第六集".into(),
+                    episode_id: format!("episode:{id}:6"),
+                    index: 5,
                     position: n as f64,
                     updated: n,
                     ..Default::default()
@@ -386,35 +378,67 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
     #[test]
-    fn selecting_an_episode_uses_its_latest_position_across_sources() {
+    fn one_position_per_series_and_number_survives_a_restart() {
         use yingke_core::{Episode, Media};
-        let show = Show {
+        let path = std::env::temp_dir().join(format!(
+            "yingke-progress-{}-{}.db",
+            std::process::id(),
+            now()
+        ));
+        let mut show = Show {
             id: "9000001".into(),
             episodes: vec![Episode {
-                id: "908804".into(),
+                id: "public:9000001:4".into(),
                 title: String::new(),
-                source: Media::Catalogue { number: 4 },
+                source: Media::Official(String::new()),
             }],
             ..Default::default()
         };
-        let mut lib = Library::default();
-        for (id, updated, position) in [
-            ("908804", 1, 5.),
-            ("public:9000001:4", 2, 37.),
-            ("908804", 3, 50.),
-        ] {
-            lib.update(
-                &show.id,
-                Progress {
-                    episode_id: id.into(),
-                    index: 3,
-                    updated,
-                    position,
-                    ..Default::default()
-                },
-            );
-            assert_eq!(lib.progress_for(&show, 0).unwrap().position, position);
+        let (store, _) = Store::start(&path).unwrap();
+        store
+            .submit(Write::Summary(Box::new(show.clone())))
+            .unwrap();
+        for (updated, position) in [(1, 5.), (3, 37.), (2, 19.)] {
+            if updated == 3 {
+                show.episodes[0].id = "908804".into();
+                show.episodes[0].source = Media::Catalogue { number: 4 };
+            }
+            let saved = Progress {
+                episode_id: show.progress_id(0).unwrap().into_owned(),
+                index: 3,
+                updated,
+                position,
+                ..Default::default()
+            };
+            store
+                .submit(Write::Progress(show.id.clone(), saved))
+                .unwrap();
         }
+        assert!(store.flush().unwrap());
+        drop(store);
+        let db = Connection::open(&path).unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM progress", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        // A legacy record with a later timestamp must not take over "continue".
+        db.execute(
+            "INSERT INTO progress(show_id,episode_id,idx,position,duration,done,updated)
+             VALUES (?1,?2,3,51,60,0,4)",
+            params![show.id, show.episodes[0].id],
+        )
+        .unwrap();
+        drop(db);
+        let (store, lib) = Store::start(&path).unwrap();
+        assert!(lib.episode(&show.id, &show.episodes[0].id).is_none());
+        show.episodes[0].id = "999904".into();
+        assert_eq!(lib.progress_for(&show, 0).unwrap().position, 37.);
+        assert_eq!(lib.history[&show.id].resume_target(&show), Some((0, 37.)));
+        show.id = "9000002".into();
+        assert!(lib.progress_for(&show, 0).is_none());
+        drop(store);
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn separate_progress_for_episodes() {

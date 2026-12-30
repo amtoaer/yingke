@@ -364,7 +364,7 @@ impl State {
                 p.expires = media.expires_at;
                 p.refreshed |= media.refreshed;
                 if !catalogue {
-                    p.comment_status = "官网未提供本集弹幕".into()
+                    p.comment_status = "本集暂无弹幕".into()
                 }
                 if let Some(proxy) = media.take_proxy() {
                     open.source = Media::Loopback(proxy.url().to_string());
@@ -457,12 +457,12 @@ impl State {
         let Some(show) = self.lib.shows.get(&p.id) else {
             return;
         };
-        let Some(ep) = show.episodes.get(p.index) else {
+        let Some(key) = show.progress_id(p.index) else {
             return;
         };
         let pos = Progress {
-            episode_id: ep.id.clone(),
-            index: ep.number(p.index).saturating_sub(1) as usize,
+            episode_id: key.into_owned(),
+            index: p.number.saturating_sub(1) as usize,
             position: if p.clock.ended {
                 p.clock.duration
             } else {

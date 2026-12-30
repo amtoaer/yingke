@@ -90,7 +90,7 @@
 
 暂时只有自有视频时，可在官网详情点击「关联片源」。本次用本地测试片单[完成关联](evidence/0.2.0/attached.png)，退出后通过同一剧目[恢复到片单第 2 集](evidence/0.2.0/continued.png)，前后都是 6.917 秒。该进度对应关联的本地动画。
 
-若你有兼容的授权服务，只需指定 `--api-only`；也可用 `--app` / `--app-only` 使用已实现的 App 匿名设备来源。在 `crates/desktop/src/sources.rs` 的 `connect` 选择来源；新来源实现 `DramaSource`，只需处理目录、单集播放资源和定时弹幕，图片可选。UI、播放进程、进度库都可继续使用。若平台要求专用播放 SDK，则还需要单独的播放器集成。受保护 CENC 视频由 `crates/hongguo/src/cenc.rs` 解密并由 `crates/hongguo/src/proxy.rs` 提供给 libmpv；ByteVC2 通过 `scripts/build-bytevc2.sh` 构建的补丁版 FFmpeg 转码。
+当前开发版直接启动就会自动查询红果分集。若有兼容的授权服务，可指定 `--api-only`。在 `crates/desktop/src/sources.rs` 的 `connect` 选择来源；新来源实现 `DramaSource`，只需处理目录、单集播放资源和定时弹幕，图片可选。UI、播放进程、进度库都可继续使用。若平台要求专用播放 SDK，则还需要单独的播放器集成。受保护 CENC 视频由 `crates/hongguo/src/cenc.rs` 解密并由 `crates/hongguo/src/proxy.rs` 提供给 libmpv；ByteVC2 通过 `scripts/build-bytevc2.sh` 构建的补丁版 FFmpeg 转码。
 
 1. 先运行[进程内 Rust 示例](REPORT.html#rust-example)，查看「只有目录授权」时的行为。
 2. 再按[接入手册](INTEGRATION.md)核对剧 ID、分集 ID 和集号，依次检查 `series`、`play`、`comments`。

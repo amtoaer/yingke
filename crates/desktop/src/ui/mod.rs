@@ -285,11 +285,7 @@ fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             matches!(s.route, R::Charts(..)),
         ))
         .child(mk(
-            if s.options.source.has_catalogue() {
-                "剧星榜"
-            } else {
-                "热播剧主演"
-            },
+            "剧星榜",
             &STARS,
             R::Stars(People::All, 1),
             matches!(s.route, R::Stars(..) | R::Actor(..)),
