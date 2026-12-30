@@ -109,7 +109,11 @@ enum Request {
 pub enum Update {
     Page(u64, Box<Reply>),
     Sibling(u64, Box<yingke_core::Show>),
-    Stream(u64, Result<yingke_hongguo::Stream, yingke_hongguo::Error>),
+    Stream(
+        u64,
+        CancellationToken,
+        Result<yingke_hongguo::Stream, yingke_hongguo::Error>,
+    ),
     Comments(
         u64,
         CancellationToken,
@@ -360,7 +364,7 @@ impl Network {
                                         }
                                         other => other,
                                     };
-                                    Update::Stream(id, result)
+                                    Update::Stream(id, token, result)
                                 }
                                 Request::Comments(id, series, episode, token) => {
                                     let Some(p) = provider.filter(|_| !offline) else {

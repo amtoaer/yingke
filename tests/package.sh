@@ -13,13 +13,12 @@ printf 'Staging in %s\n' "$stage"
 mkdir -p "$stage"/{arch,source,linux,build,xdg,kit}
 # Use a private copy so packaging does not change the user's makepkg configuration.
 cp /etc/makepkg.conf "$stage/makepkg.conf"
-printf '%s\n' 'COMPRESSZST=(zstd -c -T1 -3 -)' 'PACKAGER="Yingke local build <build@localhost.invalid>"' >> "$stage/makepkg.conf"
+printf '%s\n' 'COMPRESSZST=(zstd -c -T0 -3 -)' 'PACKAGER="Yingke local build <build@localhost.invalid>"' >> "$stage/makepkg.conf"
 cp "$dir/PKGBUILD" "$stage/build/"
 ln -s "$dir/$linux.tar.zst" "$stage/build/"
 (
     cd "$stage/build"
     export XDG_CONFIG_HOME="$stage/xdg" PKGDEST="$PWD" BUILDDIR="$PWD" SRCDEST="$PWD"
-    export MAKEFLAGS=-j1 ZSTD_NBTHREADS=1
     makepkg --config "$stage/makepkg.conf" --nosign --noconfirm --clean --nocheck
     cp "$name"-*.pkg.tar.zst "$dir/"
 )
@@ -37,13 +36,11 @@ cmp "$dir/yingke-check" "$stage/kit/$kit/yingke-check"
 (
     cd "$stage/kit/$kit"
     test -x scripts/integration
-    python3 -B tests/contract.py ./yingke-check check
+    ./scripts/integration test
     TEST_DIR="$stage/kit-played" python3 -B tests/contract.py ./yingke smoke
-    # Keep one CPU group: invoke the identical Python demo entry point under
-    # this script's quiet scope, without nesting another systemd-run.
     cat >"$stage/start-demo" <<'DEMO'
 #!/usr/bin/env bash
-exec python3 -B tests/contract.py ./yingke demo
+exec ./scripts/integration demo
 DEMO
     chmod 755 "$stage/start-demo"
     TEST_DIR="$stage/kit-demo" bash tests/headless.sh "$stage/start-demo" business-demo
@@ -57,8 +54,6 @@ done
 for item in Cargo.lock Cargo.toml README.md docs/REPORT.md docs/REPORT.html docs/INTEGRATION.md scripts/handbook.py scripts/handbook.html crates/hongguo/examples/in_process.rs docs/business.openapi.json tests/review.sh tests/contract.py tests/schema.py scripts/integration crates/desktop/src/sources.rs crates/hongguo/src/service.rs crates/hongguo/src/service/decode.rs crates/hongguo/examples/check_api.rs;do
     cmp "$item" "$stage/source/$name/$item"
 done
-cmp scripts/limit.py "$stage/arch/usr/share/yingke/scripts/limit.py"
-cmp scripts/yingke-quiet "$stage/arch/usr/bin/yingke-quiet"
 test -f "$stage/arch/usr/share/doc/yingke/licenses/LICENSE-Rune"
 for folder in "$stage/linux/$linux" "$stage/kit/$kit" "$stage/arch/usr/share/doc/yingke";do
     cmp docs/REPORT.html "$folder/docs/REPORT.html"
@@ -81,4 +76,4 @@ python3 -B tests/audit.py "$stage"
     sha256sum --check SHA256SUMS
 )
 echo 'PASS extracted Arch application, packaged sample, Direct video'
-echo 'PASS Linux and Arch binary pair, source manifest, launcher, desktop files and archive playback'
+echo 'PASS Linux and Arch binary pair, source manifest, desktop files and archive playback'

@@ -11,25 +11,25 @@ Rust、原版 Rune、libmpv 和 SQLite。直接启动即可搜索、追剧和选
 在 Linux x86_64 测试包解压目录或工程的 `dist/` 目录运行。首选 Arch、Wayland、Vulkan 和支持 DMA-BUF 的驱动。需要系统的 libmpv、libcrypto-awslc、libgcc 和中文字体。本机测试使用 mpv 0.42.0。文件选择器需要可工作的桌面门户，打开官网需要 xdg-open。
 
 ```sh
-./yingke-quiet --show 7481108346636864536 --episode 1
-./yingke-quiet --show 7481108346636864536 --continue
-./yingke-quiet --offline --null-audio samples/连播测试.m3u
-./yingke-quiet samples/公版默片.m3u
-./yingke-quiet --show 7481108346636864536
-./yingke-quiet -- "/路径/剧名"
+./yingke --show 7481108346636864536 --episode 1
+./yingke --show 7481108346636864536 --continue
+./yingke --offline --null-audio samples/连播测试.m3u
+./yingke samples/公版默片.m3u
+./yingke --show 7481108346636864536
+./yingke -- "/路径/剧名"
 ```
 
-`yingke-quiet` 通过 systemd 用户服务和 Python 3 把应用和子进程绑定到一个逻辑核，目标为单核的 40% 以内，自动化测试也用此限制。Arch 包的应用菜单也使用这个入口。静音试播使用 `--null-audio`，关闭后重新启动即可使用正常音频输出。限速不能保证显卡功耗或风扇转速。请在有活动输出的桌面试播，首次加载可能要等几秒钟。
-
-也可以直接运行 `./yingke`。此入口不施加启动脚本的 CPU 配额。独立单文件版内置同版本的播放进程，首次播放会写到 `$XDG_CACHE_HOME/yingke/bin`，不下载组件。若缓存分区带有 noexec，请使用压缩包中成对的 `yingke` 和 `yingke-mpv`，两者需位于同一目录。两种发行方式均依赖本机运行库。
+静音试播使用 `--null-audio`，关闭后重新启动即可使用正常音频输出。独立单文件版内置同版本的播放进程，首次播放会写到 `$XDG_CACHE_HOME/yingke/bin`，不下载组件。若缓存分区带有 noexec，请使用压缩包中成对的 `yingke` 和 `yingke-mpv`，两者需位于同一目录。两种发行方式均依赖本机运行库。
 
 ## 从发现到播放
 
 1. 在「发现」「分类」「排行榜」打开剧目，点「追剧」加入本机列表。「剧星榜」可按性别筛选演员，点头像可看作品。来源与覆盖范围见 [接口记录](docs/SOURCES.md)。
 2. 按 Ctrl + K 输入片名、演员或题材，按回车或点「搜索」提交。输入、停顿、清空都保留当前页面，不触发查询。输入框为空时可以点选最近搜索。也能粘贴官网详情页、播放页或完整剧集 ID 后提交。全站搜索受限时，界面会标出实际匹配范围。
-3. 详情页一次展示已取得的分集，缺集时可点「重新加载」。选择分集后才获取本集的播放地址。只有主动点「浏览器打开」等外链按钮才会打开网页。若有可自行播放的文件，点击「关联片源」选择文件或 M3U，也可以关联系列目录。通过「解除关联」保留原文件和本地进度。
+3. 详情页一次展示已取得的分集，缺集时可点「重新加载」。浏览详情不会请求播放地址。只有主动点「浏览器打开」等外链按钮才会打开网页。若有可自行播放的文件，点击「关联片源」选择文件或 M3U，也可以关联系列目录。通过「解除关联」保留原文件和本地进度。
 4. 直接拖入视频、目录或片单也能播放。本地目录按文件名里的数字排序。多季目录使用 `剧名/S01/E01.mp4`、`剧名/S02/E01.mp4` 这样的两层结构。剧名目录不放视频。重开剧名目录优先选最近观看的季。同季通过分集标识续看，已播完的集自动前进，季末不会自动跨季。
 5. 按 I 查看实际解码器、导入路径、丢帧等信息。若嵌入失败，客户端会尝试独立窗口。也可用 `--window` 直接启动。通过 `--hwdec auto|vulkan|nvdec|vaapi|no` 指定本次偏好。实际是否硬解以播放信息为准。
+
+同一播放页内切集会复用播放进程。开启自动连播后，播放到 70% 或剩余 30 秒时，映刻会提前准备紧邻的下一集在线片源。关闭连播、改选其他集或离开播放页时会取消预加载。预加载不会提前播放、加载弹幕或写入观看进度。
 
 ## 接入业务服务
 
@@ -46,7 +46,7 @@ bash scripts/build-bytevc2.sh
 
 该转码器由 `vendor/bytevc2` 补丁构建，使用 GPLv3 配置，随发行包分发时需同时提供对应源码与许可声明。
 
-联调包解压后可直接运行以下两条命令。源码目录先运行 `./scripts/quiet scripts/release`。第一条执行无图形界面的本地检查，第二条在你的桌面打开静音样片。两条命令都会自动限载，无需连接红果。
+联调包解压后可直接运行以下两条命令。源码目录先运行 `scripts/release`。第一条执行无图形界面的本地检查，第二条在你的桌面打开静音样片。两条命令均无需连接红果。
 
 ```sh
 ./scripts/integration test
@@ -89,13 +89,13 @@ bash scripts/build-bytevc2.sh
 
 ## 从源码构建
 
-使用 rustup 准备 `rust-toolchain.toml` 指定的 Rust 及 rustfmt、clippy。需要编译工具链、pkg-config、Git、系统 libmpv、Wayland、Vulkan 和字体库。首次构建需要访问锁定的 Git 源和 Rust 注册表。启动器与构建脚本使用 systemd 用户会话和 Python。打包使用 GNU tar、zstd、binutils 和 desktop-file-utils。
+使用 rustup 准备 `rust-toolchain.toml` 指定的 Rust 及 rustfmt、clippy。需要编译工具链、pkg-config、Git、系统 libmpv、Wayland、Vulkan 和字体库。首次构建需要访问锁定的 Git 源和 Rust 注册表。打包使用 Python 3、GNU tar、zstd、binutils 和 desktop-file-utils。
 
 ```sh
-./scripts/quiet scripts/release
+scripts/release
 ./scripts/integration test
-./dist/yingke-quiet --offline --null-audio samples/暮色列车.mp4
-./scripts/quiet scripts/package
+./dist/yingke --offline --null-audio samples/暮色列车.mp4
+scripts/package
 ```
 
-源码打包步骤会在 `dist/` 下输出单文件、带配额的启动器、Linux 压缩包、联调包、源码包、校验文件和使用归档摘要的 PKGBUILD。在该目录执行 `makepkg` 可从本地 Linux 包生成 Arch 包。无需安装即可测试。Arch 包装好后也可直接运行 `yingke-quiet`，样片位于 `/usr/share/doc/yingke/samples/`。详见 [验证记录](docs/REPORT.md)、[复现步骤](docs/TESTING.md) 和 [依赖说明](licenses/README.md)。
+源码打包步骤会在 `dist/` 下输出单文件、Linux 压缩包、联调包、源码包、校验文件和使用归档摘要的 PKGBUILD。在该目录执行 `makepkg` 可从本地 Linux 包生成 Arch 包。无需安装即可测试。Arch 包装好后也可直接运行 `yingke`，样片位于 `/usr/share/doc/yingke/samples/`。详见 [验证记录](docs/REPORT.md)、[复现步骤](docs/TESTING.md) 和 [依赖说明](licenses/README.md)。

@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='Rune desktop short drama catalogue and libmpv player'
 arch=('x86_64')
 license=('LicenseRef-Local-Use')
-depends=('glibc' 'libgcc' 'libcrypto-awslc' 'mpv>=0.42.0' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'fontconfig' 'xdg-utils' 'systemd' 'python')
+depends=('glibc' 'libgcc' 'libcrypto-awslc' 'mpv>=0.42.0' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'fontconfig' 'xdg-utils')
 optdepends=('noto-fonts-cjk: Chinese typefaces' 'xdg-desktop-portal: file picker')
 options=('!debug' '!strip')
 source=("${pkgname}-${pkgver}-linux-x86_64.tar.zst")
@@ -20,6 +20,4 @@ package() {
     cp -r docs samples "$pkgdir/usr/share/doc/$pkgname/"
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" licenses/*
     ln -s "../../licenses/$pkgname" "$pkgdir/usr/share/doc/$pkgname/licenses"
-    install -Dm755 -t "$pkgdir/usr/bin" scripts/yingke-quiet
-    install -Dm644 -t "$pkgdir/usr/share/$pkgname/scripts" scripts/limit.py
 }

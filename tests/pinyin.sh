@@ -36,8 +36,7 @@ fcitx5-remote -o || :
 fcitx5-remote -s pinyin || :
 sleep 1
 fcitx5-remote -n || :
-# Press and release in one virtual key command. Avoid generating a held key
-# when the CPU quota pauses the sender while the compositor is processing it.
+# Press and release in one virtual key command to avoid a held key.
 wtype -s 160 -k n -s 160 -k i -s 160 -k h -s 160 -k a -s 160 -k o -s 120
 sleep .8
 grim "$1/ime-compose.png"

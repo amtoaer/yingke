@@ -249,13 +249,7 @@ impl State {
         }
     }
     pub fn shutdown(&mut self, _: &mut Tx) {
-        if self.options.metrics {
-            self.player.metrics("quit")
-        }
-        self.save_position();
-        if let Some(mut worker) = self.player.worker.take() {
-            worker.shutdown()
-        }
+        self.shutdown_player();
         if !matches!(self.store.flush(), Ok(true)) {
             eprintln!("保存进度失败")
         }
@@ -468,7 +462,9 @@ impl State {
                 self.lib.shows.insert(other.id.clone(), *other);
             }
             Update::Page(..) | Update::Sibling(..) => return false,
-            Update::Stream(session, result) => return self.resolved(session, result),
+            Update::Stream(session, token, result) => {
+                return !token.is_cancelled() && self.resolved(session, result);
+            }
             Update::Comments(id, token, result) => {
                 return !token.is_cancelled() && self.comments_received(id, result);
             }
@@ -1114,7 +1110,11 @@ mod tests {
             s.player.clock.id = 5;
             let current = CancellationToken::new();
             s.player.begin_comment_request(Some(current.clone()));
-            assert!(!s.apply_update(Update::Stream(4, Err(Error::Busy))));
+            assert!(!s.apply_update(Update::Stream(
+                4,
+                CancellationToken::new(),
+                Err(Error::Busy)
+            )));
             assert!(s.player.clock.failed.is_none());
             assert!(!s.apply_update(Update::Comments(
                 4,

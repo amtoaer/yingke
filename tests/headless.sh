@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run using scripts/quiet bash tests/headless.sh <binary> <scenario> [file or switches].
+# Run using bash tests/headless.sh <binary> <scenario> [file or switches].
 set -euo pipefail
 exe=$(realpath "$1"); scenario=$2; shift 2
 if [[ -n "${SWAY_ROOT:-}" ]]; then
@@ -13,7 +13,7 @@ export XDG_RUNTIME_DIR="$base" XDG_CACHE_HOME="$root/cache" XDG_DATA_HOME="$root
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$base/bus" PULSE_SERVER="unix:$base/pulse" PIPEWIRE_REMOTE=isolated-virtual
 export WLR_BACKENDS=headless WLR_RENDERER=gles2 WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
-export YINGKE_METRICS=1 LP_NUM_THREADS=1 MAGICK_THREAD_LIMIT=1
+export YINGKE_METRICS=1
 mkdir -p "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
 printf 'font monospace 10\noutput * mode %s\nxwayland disable\ndefault_border none\nseat seat0 fallback true\n' "${MODE:-1280x800}" >"$base/sway.conf"
 sway --unsupported-gpu -c "$base/sway.conf" >"$root/sway.log" 2>&1 &

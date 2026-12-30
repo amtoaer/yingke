@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Run via ./scripts/quiet scripts/release. Two cooperating executables and an optional single-file build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset YINGKE_BUNDLE_WORKER
 out=dist/yingke-0.2.0-linux-x86_64
-mkdir -p "$out" dist/scripts
+mkdir -p "$out"
 export CARGO_TARGET_DIR="$PWD/target"
-cargo build --locked --release --workspace --bins --example check_api -j 1
+cargo build --locked --release --workspace --bins --example check_api
 install -m755 target/release/examples/check_api dist/yingke-check.tmp
 strip --strip-unneeded dist/yingke-check.tmp
 mv -f dist/yingke-check.tmp dist/yingke-check
@@ -22,12 +21,10 @@ fi
 if [ -x build/bytevc2/x64/yingke-bvc2-ffmpeg ]; then
     export YINGKE_BUNDLE_BVC2_FFMPEG="$PWD/build/bytevc2/x64/yingke-bvc2-ffmpeg"
 fi
-YINGKE_BUNDLE_WORKER="$PWD/$out/yingke-mpv" cargo build --locked --release -j 1 -p yingke-desktop
+YINGKE_BUNDLE_WORKER="$PWD/$out/yingke-mpv" cargo build --locked --release -p yingke-desktop
 install -m755 target/release/yingke dist/yingke.tmp
 strip --strip-unneeded dist/yingke.tmp
 mv -f dist/yingke.tmp dist/yingke
-install -m755 scripts/yingke-quiet dist/yingke-quiet
-install -m644 scripts/limit.py dist/scripts/
 dist/yingke --version
 "$out/yingke" --version
 ls -lh dist/yingke "$out"/yingke*

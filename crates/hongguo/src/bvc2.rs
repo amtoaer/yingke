@@ -65,6 +65,16 @@ fn limit_bytes(seconds: f64) -> u64 {
     scaled.clamp(base, 1024 * 1024 * 1024)
 }
 
+struct PendingDirectory(Option<PathBuf>);
+
+impl Drop for PendingDirectory {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
 pub async fn prepare(mut stream: Stream, cancel: CancellationToken) -> Result<Stream> {
     if stream.codec != Codec::ByteVc2 {
         return Ok(stream);
@@ -82,26 +92,16 @@ pub async fn prepare(mut stream: Stream, cancel: CancellationToken) -> Result<St
     }
     let input = dir.join("input.mp4");
     let output = dir.join("output.mp4");
-    let cleanup = || {
-        let _ = std::fs::remove_dir_all(&dir);
-    };
-    let result = prepare_inner(&binary, &input, &output, &stream, &cancel, &cleanup).await;
-    match result {
-        Ok(proxy) => {
-            let url = proxy.url().to_string();
-            stream.url = url;
-            stream.key = None;
-            stream.codec = Codec::H264;
-            stream.user_agent = String::new();
-            stream.plan = None;
-            stream.proxy = Some(proxy);
-            Ok(stream)
-        }
-        Err(error) => {
-            cleanup();
-            Err(error)
-        }
-    }
+    let mut pending = PendingDirectory(Some(dir));
+    let proxy = prepare_inner(&binary, &input, &output, &stream, &cancel).await?;
+    pending.0 = None;
+    stream.url = proxy.url().to_string();
+    stream.key = None;
+    stream.codec = Codec::H264;
+    stream.user_agent = String::new();
+    stream.plan = None;
+    stream.proxy = Some(proxy);
+    Ok(stream)
 }
 
 async fn prepare_inner(
@@ -110,7 +110,6 @@ async fn prepare_inner(
     output: &Path,
     stream: &Stream,
     cancel: &CancellationToken,
-    cleanup: &impl Fn(),
 ) -> Result<crate::MediaProxy> {
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
@@ -126,7 +125,6 @@ async fn prepare_inner(
         .await
         .map_err(crate::net)?;
     if !response.status().is_success() {
-        cleanup();
         return Err(Error::Status(response.status().as_u16()));
     }
     let mut file = tokio::fs::File::create(input)
@@ -136,13 +134,12 @@ async fn prepare_inner(
     let mut total = 0usize;
     loop {
         let chunk = tokio::select! {
-            _ = cancel.cancelled() => { cleanup(); return Err(Error::Network); }
+            _ = cancel.cancelled() => return Err(Error::Network),
             chunk = response.chunk() => chunk.map_err(crate::net)?,
         };
         let Some(chunk) = chunk else { break };
         total += chunk.len();
         if total > MAX_INPUT {
-            cleanup();
             return Err(Error::Limit);
         }
         file.write_all(&chunk)
@@ -180,17 +177,16 @@ async fn prepare_inner(
             "-y",
         ])
         .arg(output)
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|_| {
-        cleanup();
-        Error::App("ByteVC2 转码器不可用，请检查 yingke-bvc2-ffmpeg".into())
-    })?;
+    let mut child = command
+        .spawn()
+        .map_err(|_| Error::App("ByteVC2 转码器不可用，请检查 yingke-bvc2-ffmpeg".into()))?;
     let status = tokio::select! {
         _ = cancel.cancelled() => {
             let _ = child.kill().await;
-            cleanup();
             return Err(Error::Network);
         }
         result = tokio::time::timeout(Duration::from_secs(300), child.wait()) => {
@@ -198,27 +194,21 @@ async fn prepare_inner(
                 Ok(Ok(status)) => status,
                 _ => {
                     let _ = child.kill().await;
-                    cleanup();
                     return Err(Error::App("ByteVC2 转码超时或失败".into()));
                 }
             }
         }
     };
     if !status.success() {
-        cleanup();
         return Err(Error::App("ByteVC2 视频转换失败".into()));
     }
     let size = std::fs::metadata(output)
         .map_err(|_| Error::App("ByteVC2 输出文件缺失".into()))?
         .len();
     if size == 0 || size >= limit_bytes(stream.seconds) {
-        cleanup();
         return Err(Error::Limit);
     }
-    crate::MediaProxy::start_file(output.to_path_buf(), directory(output)).map_err(|e| {
-        cleanup();
-        e
-    })
+    crate::MediaProxy::start_file(output.to_path_buf(), directory(output))
 }
 
 fn directory(path: &Path) -> PathBuf {

@@ -4,10 +4,12 @@ use crate::{
 };
 use rune::Tx;
 use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 use yingke_core::{
-    Action, Clock, Comment, Media, Progress, comments,
+    Action, Clock, Comment, Episode, Media, Progress, comments,
     ipc::{Command, Decoder, Event, Start, VideoOutput},
 };
+use yingke_hongguo::{Error, Stream};
 use yingke_store::{Write, now};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,22 @@ impl FirstFrame {
 fn wait_for_display(formats: usize, elapsed: Duration) -> bool {
     formats == 0 && elapsed < Duration::from_secs(10)
 }
+fn prefetch_due(position: f64, duration: f64) -> bool {
+    position > 0. && duration > 0. && (position >= duration * 0.7 || duration - position <= 30.)
+}
+
+fn expires_within(expiry: Option<u64>, seconds: u64) -> bool {
+    expiry.is_some_and(|t| t <= now().max(0) as u64 / 1000 + seconds)
+}
+
+struct Prefetch {
+    session: u64,
+    episode: Episode,
+    quality: u32,
+    token: CancellationToken,
+    result: Option<Result<Stream, Error>>,
+}
+
 pub struct Player {
     pub id: String,
     pub index: usize,
@@ -46,10 +64,11 @@ pub struct Player {
     pub quality: u32,
     expires: Option<u64>,
     refreshed: bool,
-    loading_comments: Option<tokio_util::sync::CancellationToken>,
+    loading_comments: Option<CancellationToken>,
     pub comment_status: String,
     pub clock: Clock,
     pub worker: Option<Worker>,
+    idle_worker: Option<Worker>,
     pub proxy: Option<yingke_hongguo::MediaProxy>,
     pub panel: Option<Panel>,
     pub scrub: Option<f64>,
@@ -61,7 +80,8 @@ pub struct Player {
     pub recovered: bool,
     pub over: bool,
     pending_start: Option<(Instant, String, Start)>,
-    resolving: Option<(Start, tokio_util::sync::CancellationToken)>,
+    resolving: Option<(Start, CancellationToken)>,
+    prefetch: Option<Prefetch>,
     pub official_only: bool,
     startup: FirstFrame,
     last_save: Instant,
@@ -82,6 +102,7 @@ impl Default for Player {
             comment_status: String::new(),
             clock: Clock::default(),
             worker: None,
+            idle_worker: None,
             proxy: None,
             panel: None,
             scrub: None,
@@ -94,6 +115,7 @@ impl Default for Player {
             over: false,
             pending_start: None,
             resolving: None,
+            prefetch: None,
             official_only: false,
             startup: FirstFrame::default(),
             last_save: t,
@@ -106,10 +128,7 @@ impl Player {
     pub fn resolving(&self) -> bool {
         self.resolving.is_some()
     }
-    pub(crate) fn begin_comment_request(
-        &mut self,
-        token: Option<tokio_util::sync::CancellationToken>,
-    ) {
+    pub(crate) fn begin_comment_request(&mut self, token: Option<CancellationToken>) {
         self.loading_comments = token;
         self.comment_status = if self.loading_comments.is_some() {
             "正在加载在线弹幕…"
@@ -212,8 +231,16 @@ impl State {
         window: bool,
         recovered: bool,
     ) {
-        self.stop_player();
         let cfg = self.settings().clone();
+        let session = self.player.clock.id.wrapping_add(1);
+        let prefetch = self.player.prefetch.take_if(|next| {
+            next.session == session
+                && self.player.id == id
+                && next.episode == self.lib.shows[id].episodes[index]
+                && next.quality == cfg.quality
+                && !next.token.is_cancelled()
+        });
+        let idle_worker = self.finish_session();
         let s = &self.lib.shows[id];
         let e = &s.episodes[index];
         let source = e.source.clone();
@@ -222,7 +249,6 @@ impl State {
         } else {
             vec![]
         };
-        let session = self.player.clock.id.wrapping_add(1);
         let open = Start {
             source,
             output: if window {
@@ -246,6 +272,8 @@ impl State {
         };
         self.player = Player {
             pending_start: Some((Instant::now(), e.id.clone(), open)),
+            idle_worker,
+            prefetch,
             id: id.into(),
             index,
             number: e.number(index),
@@ -275,7 +303,6 @@ impl State {
         if open.output == VideoOutput::Embed && std::env::var_os("WAYLAND_DISPLAY").is_some() {
             // Rune's CPU boot can show the window before the Vulkan device is
             // ready. Do not silently select the fallback window on a cold start.
-            // Hold only the stable episode, never a time-limited playback URL.
             let count = Worker::import_formats().len();
             if wait_for_display(count, wait) {
                 tx.wake_after(Duration::from_millis(80));
@@ -304,15 +331,27 @@ impl State {
                 .filter(|ep| ep.id == episode_id && ep.source == open.source)
                 .map(|ep| (s, ep))
         }) else {
+            self.cancel_prefetch();
             self.player.clock.failed = Some("分集列表已更新，请返回详情重新选集".into());
             return true;
         };
         if episode.remote() {
             self.record(show);
+            let session = p.clock.id;
+            if let Some(next) = self.player.prefetch.take()
+                && !matches!(&next.result, Some(Ok(media)) if expires_within(media.expires_at, 3))
+                && !matches!(next.result, Some(Err(Error::Network | Error::Timeout)))
+            {
+                self.player.resolving = Some((open, next.token));
+                if let Some(result) = next.result {
+                    self.resolved(session, result);
+                }
+                return true;
+            }
             if let Some(token) = self.net.as_ref().and_then(|net| {
                 net.resolve(
-                    p.clock.id,
-                    p.id.clone(),
+                    session,
+                    show.id.clone(),
                     episode.clone(),
                     self.lib.settings.quality,
                 )
@@ -326,13 +365,18 @@ impl State {
         }
         true
     }
-    pub fn resolved(
-        &mut self,
-        session: u64,
-        stream: Result<yingke_hongguo::Stream, yingke_hongguo::Error>,
-    ) -> bool {
+    pub fn resolved(&mut self, session: u64, stream: Result<Stream, Error>) -> bool {
         let p = &mut self.player;
-        if self.route != Route::Player || p.clock.id != session {
+        if self.route != Route::Player {
+            return false;
+        }
+        if let Some(next) = &mut p.prefetch
+            && next.session == session
+        {
+            next.result = Some(stream);
+            return false;
+        }
+        if p.clock.id != session {
             return false;
         }
         let Some((mut open, token)) = p.resolving.take() else {
@@ -418,7 +462,12 @@ impl State {
     }
     fn open_worker(&mut self, open: Start) {
         let p = &mut self.player;
-        match Worker::launch(p.clock.id, open, self.wake.clone().unwrap()) {
+        match Worker::launch(
+            p.clock.id,
+            open,
+            self.wake.clone().unwrap(),
+            p.idle_worker.take(),
+        ) {
             Ok(w) => p.worker = Some(w),
             Err(e) => p.clock.failed = Some(e.to_string()),
         }
@@ -477,9 +526,27 @@ impl State {
         self.lib.update(&p.id, pos.clone());
         let _ = self.store.submit(Write::Progress(p.id.clone(), pos));
     }
+    pub fn shutdown_player(&mut self) {
+        if self.options.metrics {
+            self.player.metrics("quit")
+        }
+        self.save_position();
+        if let Some(mut worker) = self
+            .player
+            .worker
+            .take()
+            .or_else(|| self.player.idle_worker.take())
+        {
+            worker.shutdown()
+        }
+        self.stop_player();
+    }
     pub fn stop_player(&mut self) {
+        drop(self.finish_session());
+    }
+    fn finish_session(&mut self) -> Option<Worker> {
+        self.cancel_prefetch();
         self.player.pending_start = None;
-        self.player.proxy = None;
         if let Some(request) = self.player.loading_comments.take() {
             request.cancel()
         }
@@ -491,8 +558,19 @@ impl State {
                 self.player.metrics("close")
             }
             self.save_position();
-            self.player.worker.take();
         }
+        let worker = self.player.worker.take().and_then(|mut worker| {
+            worker.screen.clear();
+            if self.player.clock.failed.is_none()
+                && (self.player.clock.ended || worker.send(Command::Unload))
+            {
+                Some(worker)
+            } else {
+                None
+            }
+        });
+        self.player.proxy = None;
+        worker.or_else(|| self.player.idle_worker.take())
     }
     pub fn step(&mut self, delta: isize) {
         let idx = self.player.index.checked_add_signed(delta);
@@ -661,17 +739,66 @@ impl State {
         };
         true
     }
+    fn cancel_prefetch(&mut self) {
+        if let Some(next) = self.player.prefetch.take() {
+            next.token.cancel();
+        }
+    }
+    pub fn toggle_auto_next(&mut self) {
+        self.lib.settings.auto_next = !self.lib.settings.auto_next;
+        if !self.lib.settings.auto_next && self.player.worker.is_some() {
+            self.cancel_prefetch();
+        }
+        self.persist()
+    }
+    fn prefetch_next(&mut self) {
+        let p = &mut self.player;
+        let c = &p.clock;
+        if p.prefetch.is_some()
+            || !self.lib.settings.auto_next
+            || self.options.offline
+            || !p.playing()
+            || p.scrub.is_some()
+            || !prefetch_due(c.time, c.duration)
+        {
+            return;
+        }
+        let Some(show) = self.lib.shows.get(&p.id) else {
+            return;
+        };
+        let Some(index) = show.next_episode(p.index) else {
+            return;
+        };
+        let episode = &show.episodes[index];
+        if !episode.remote() {
+            return;
+        }
+        let session = c.id.wrapping_add(1);
+        let quality = self.lib.settings.quality;
+        if let Some(net) = &self.net
+            && let Some(token) = net.resolve(session, p.id.clone(), episode.clone(), quality)
+        {
+            p.prefetch = Some(Prefetch {
+                session,
+                episode: episode.clone(),
+                quality,
+                token,
+                result: None,
+            });
+        }
+    }
     pub fn poll_player(&mut self, tx: &mut Tx) -> bool {
         let mut dirty = self.start_pending(tx);
         let mut advance = false;
         let mut failed = false;
         let mut try_other_window = true;
         let mut save = false;
+        let mut progress = false;
         let p = &mut self.player;
         if let Some(w) = &mut p.worker {
             while let Ok(msg) = w.events.try_recv() {
                 let clock = matches!(&msg.body, Event::Position { .. });
-                save |= matches!(&msg.body, Event::Pause(true));
+                let paused = matches!(&msg.body, Event::Pause(true));
                 match p.clock.apply(msg) {
                     Action::Ignore => continue,
                     Action::Advance => {
@@ -690,14 +817,23 @@ impl State {
                         break;
                     }
                     Action::Redraw => {
+                        save |= paused;
                         if clock {
+                            progress = true;
                             p.clock_seen = Instant::now();
                         }
                         dirty |= !clock || !p.hidden || p.panel.is_some()
                     }
                 }
             }
-            if w.output == VideoOutput::Embed && !failed && !advance {
+            if !failed && !advance && w.events.is_disconnected() && w.events.is_empty() {
+                p.clock.failed = Some("播放进程已退出".into());
+                failed = true;
+            }
+            if w.output == VideoOutput::Embed && !failed && !advance && !p.clock.loaded {
+                w.discard_frames();
+            }
+            if w.output == VideoOutput::Embed && !failed && !advance && p.clock.loaded {
                 let first = w.count == 0;
                 match w.drain() {
                     Err(e) => {
@@ -757,10 +893,7 @@ impl State {
             if self.options.metrics {
                 eprintln!("worker error {:?}", p.clock.failed)
             }
-            if !try_other_window
-                && !p.refreshed
-                && p.expires.is_some_and(|t| t <= now().max(0) as u64)
-            {
+            if !try_other_window && !p.refreshed && expires_within(p.expires, 0) {
                 let recovered = p.recovered;
                 self.restart(window, recovered);
                 self.player.refreshed = true;
@@ -778,12 +911,13 @@ impl State {
         if advance {
             let next = self.lib.shows[&p.id].next_episode(p.index);
             let id = p.id.clone();
-            self.stop_player();
             self.player.hidden = false;
             if self.settings().auto_next
                 && let Some(next) = next
             {
                 self.play(&id, next, 0.)
+            } else {
+                self.player.idle_worker = self.finish_session();
             }
             return true;
         }
@@ -807,6 +941,9 @@ impl State {
         {
             self.save_position()
         }
+        if progress {
+            self.prefetch_next()
+        }
         dirty
     }
 }
@@ -814,6 +951,26 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prefetch_starts_at_seventy_percent_or_with_thirty_seconds_left() {
+        assert!(!prefetch_due(10., 0.));
+        assert!(!prefetch_due(0., 24.));
+        assert!(!prefetch_due(139., 200.));
+        assert!(prefetch_due(140., 200.));
+        assert!(!prefetch_due(29., 60.));
+        assert!(prefetch_due(30., 60.));
+    }
+    #[test]
+    fn stream_expiry_is_in_unix_seconds() {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(!expires_within(Some(seconds + 600), 3));
+        assert!(expires_within(Some(seconds + 2), 3));
+        assert!(expires_within(Some(seconds - 1), 0));
+        assert!(!expires_within(None, 3));
+    }
     #[test]
     fn fast_reply_waits_for_display_but_timeout_still_allows_a_window() {
         assert!(super::wait_for_display(0, Duration::ZERO));

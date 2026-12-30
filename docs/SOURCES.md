@@ -53,7 +53,7 @@
 | [演员资料](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L980-L1006)与[作品翻页](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L1036-L1056) | `Query::Actor` → `Api::person` → `decode::person_page` | 每次取 20 条，下页偏移从 20 起。资料和作品需要绑定到同一演员 ID |
 | [剧目详情与分集](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L1769-L1787) | `Query::Detail` → `decode::detail` | 目录只保存稳定 ID 和集号。重复集号、错误归属会被拒绝，缺集不跨号自动播放 |
 | [按剧和集读取弹幕](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L411-L433) | `DramaSource::comments` → `decode::comments` | 每一条需要相对本集起点的秒数，切集后忽略旧响应 |
-| 确认选集后请求播放 | `DramaSource::stream` → `State::resolved` → `Worker` | 需要来源授权且符合播放器条件的可用资源。播放接口的字段、允许的媒体类型和保护状态见[接入手册](INTEGRATION.md) |
+| 选集或自动连播取流 | `DramaSource::stream` → `State::resolved` → `Worker` | 需要来源授权且符合播放器条件的可用资源。播放接口的字段、允许的媒体类型和保护状态见[接入手册](INTEGRATION.md) |
 | 追剧、历史和偏好 | `yingke-store`、SQLite | 内置红果按剧 ID 和实际集号续看，外部服务单独存储 |
 
 ## 请求优先级对照
@@ -68,7 +68,7 @@
 | 真人、漫剧、AI 剧分类及热榜 | App | App。映刻另保留官网新剧、高分和热搜榜 |
 | 剧星榜、演员和作品 | App | App |
 | 详情和分集 | 通常先查官网有效分集编号，再试 openhongguo 和 App 详情 | 先看官网实际列出的集号是否从 1 连续到总集数。缺集时自动查询同一剧 ID 的 App 目录。没有 openhongguo 中间层 |
-| 选集和播放 | 以分集编号按需取流 | 详情页只展示一份分集表。选集后才获取本集资源。访问被拒或限流时停止请求 |
+| 选集和播放 | 以分集编号按需取流 | 详情页只展示一份分集表。选集时获取本集资源。自动连播只提前请求相邻的下一集。访问被拒或限流时停止请求 |
 
 映刻按同一剧 ID 补齐演员、简介和推荐。两份目录都不完整时，采用条目更多的那一份，同样多时采用 App 目录。不会按标题拼接两部剧，也不会用总集数生成未知分集。普通网络错误时仍可显示已收到的入口。仅有部分分集时，详情页显示已加载数量和「重新加载」，下次打开会自动重新查询。在线和本地剧目的详情页与播放器侧栏都按已加载的分集数量显示选集。24 集以内全部平铺，超过 24 集时每 24 集一组，切换分组无需重新请求目录。
 

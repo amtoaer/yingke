@@ -46,7 +46,7 @@ pub enum VideoOutput {
     Window,
     Test,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Start {
     pub source: Media,
     pub output: VideoOutput,
@@ -66,6 +66,7 @@ pub enum Command {
     Volume(f64),
     Mute(bool),
     Speed(f64),
+    Unload,
     Stop,
 }
 #[derive(Serialize, Deserialize, Debug)]

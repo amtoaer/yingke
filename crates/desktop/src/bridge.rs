@@ -15,7 +15,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use yingke_core::ipc::{self, Command, Event, Message, Start, VideoOutput};
+use yingke_core::ipc::{self, Command, Decoder, Event, Message, Start, VideoOutput};
 
 fn acquire_fence(dmabuf: &OwnedFd) -> std::io::Result<OwnedFd> {
     #[repr(C)]
@@ -65,6 +65,8 @@ pub struct Worker {
     pub screen: NativeSurface,
     pub events: flume::Receiver<Message<Event>>,
     pub output: VideoOutput,
+    decoder: Decoder,
+    origin: Instant,
     write: UnixStream,
     child: Option<Child>,
     frames: flume::Receiver<SurfaceUpdate>,
@@ -82,8 +84,30 @@ impl Worker {
         formats
     }
 
-    pub fn launch(session: u64, mut open: Start, wake: Waker) -> Result<Self> {
+    pub fn launch(session: u64, mut open: Start, wake: Waker, reuse: Option<Self>) -> Result<Self> {
         let started = Instant::now();
+        let formats = Self::import_formats();
+        if open.output == VideoOutput::Embed
+            && (formats.is_empty() || env::var_os("WAYLAND_DISPLAY").is_none())
+        {
+            open.output = VideoOutput::Window;
+        }
+        let decoder = open.decoder;
+        if let Some(mut worker) = reuse
+            && worker.decoder == decoder
+            && worker.output == open.output
+            && !worker.events.is_disconnected()
+        {
+            worker.discard_frames();
+            worker.session = session;
+            if worker.send(Command::Open(open.clone())) {
+                worker.started = started;
+                worker.count = 0;
+                worker.first_frame_ms = None;
+                worker.screen = NativeSurface::new();
+                return Ok(worker);
+            }
+        }
         let worker = crate::worker_path::executable()?;
         let mut command = Process::new(worker);
         let (mut write, stdio) = UnixStream::pair()?;
@@ -96,12 +120,6 @@ impl Worker {
             .env_remove("WAYLAND_SOCKET");
         let (frame_sender, frames) = flume::bounded(2);
         let (viewport, view_recv) = flume::unbounded();
-        let formats = Self::import_formats();
-        if open.output == VideoOutput::Embed
-            && (formats.is_empty() || env::var_os("WAYLAND_DISPLAY").is_none())
-        {
-            open.output = VideoOutput::Window;
-        }
         if open.output == VideoOutput::Embed {
             let (display, client) = UnixStream::pair()?;
             let upstream = env::var("WAYLAND_DISPLAY")?;
@@ -126,22 +144,14 @@ impl Worker {
         thread::Builder::new()
             .name("yingke-events".into())
             .spawn(move || {
-                let mut finished = false;
                 while let Ok(m) = ipc::recv::<Event>(&mut read) {
-                    if m.session != session {
-                        continue;
-                    }
-                    finished |=
-                        matches!(m.body, Event::End | Event::SourceError(_) | Event::Error(_));
                     if evt.send(m).is_err() {
-                        break;
+                        return;
                     }
                     (wake)();
                 }
-                if !finished {
-                    let _ = evt.send(Message::new(session, Event::Error("播放进程已退出".into())));
-                    (wake)();
-                }
+                drop(evt);
+                (wake)();
             })?;
         let mut child = command.spawn()?;
         drop(command);
@@ -157,6 +167,8 @@ impl Worker {
             child: Some(child),
             frames,
             output,
+            decoder,
+            origin: started,
             events,
             started,
             viewport,
@@ -182,13 +194,20 @@ impl Worker {
             let _ = self.viewport.send(size);
         }
     }
+    fn next_frame_update(&self) -> Option<SurfaceContentUpdate> {
+        let update = self.frames.try_recv().ok()?;
+        if let Some(cb) = update.frame_callbacks {
+            cb.done(self.origin.elapsed().as_millis() as u32);
+        }
+        Some(update.content)
+    }
+    pub fn discard_frames(&self) {
+        while self.next_frame_update().is_some() {}
+    }
     pub fn drain(&mut self) -> Result<bool> {
         let mut current = None;
-        while let Ok(update) = self.frames.try_recv() {
-            if let Some(cb) = update.frame_callbacks {
-                cb.done(self.started.elapsed().as_millis() as u32);
-            }
-            match update.content {
+        while let Some(content) = self.next_frame_update() {
+            match content {
                 SurfaceContentUpdate::Frame(frame) => current = Some(frame),
                 SurfaceContentUpdate::Clear => {
                     current = None;

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run with scripts/quiet. Every child inherits a single job, null audio and the scope limit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=${BIN:-dist/yingke}
@@ -16,10 +15,10 @@ for suite in "$@"; do
     case "$suite" in
         check)
             cargo fmt --all --check
-            cargo test --locked --workspace -j1
+            cargo test --locked --workspace
             ;;
         clippy)
-            cargo clippy --workspace --locked --all-targets -j 1
+            cargo clippy --workspace --locked --all-targets
             ;;
         api)
             python3 tests/contract.py "$(dirname "$bin")/yingke-check" check

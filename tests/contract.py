@@ -1,6 +1,6 @@
 """Offline business API fixture. Serves only bundled original test material.
 No external requests, no account or device, and no forwarding to a live platform.
-Run from the source root under scripts/quiet. See docs/INTEGRATION.md.
+Run from the source root. See docs/INTEGRATION.md.
 """
 import argparse
 import collections
@@ -131,6 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u=urlsplit(self.path)
         counts[u.path.split("/")[2] if u.path.startswith("/api/") else "media"]+=1
+        if u.path==f"/api/play/{vid(2)}" and args.case in ("chain","full"):
+            (temp/"requested-next").touch()
         if u.path=="/clip.mp4":
             counts["item "+parse_qs(u.query)["fixture-ref"][0]]+=1
             return self.video()
@@ -229,7 +231,7 @@ def run(env):
     if args.case=="preferences":
         case("business-preferences","--show",SID,"--episode","4","--paused")
         assert counts["quality auto"]==2 and counts["quality 1080p"]==1
-        case("business-stop","--show",SID,"--episode","1")
+        case("business-stop","--show",SID,"--episode","1","--paused")
         assert counts["play 1"]==1 and counts["play 2"]==0
         print("PASS kept position and pause, 1080p requested and 720p offered, auto-next off")
     if args.case=="manual":
@@ -250,15 +252,19 @@ def run(env):
             resumed=float(re.findall(r"player tick session=1 ep=4 pos=([\d.]+).*path=Direct",log)[0])
             assert 6<prev<22 and abs(resumed-prev)<1,(prev,resumed)
             print("PASS episode 4 saved/resumed",prev,resumed)
+            env["NEXT_REQUEST"]=str(temp/"requested-next")
             case("business-chain","--show",SID,"--episode","1")
-            assert counts["play 1"]==1 and counts["play 2"]==1
+            assert counts["play 1"]==counts["play 2"]==counts["play 3"]==1, counts
+            assert not counts["item 3-1"]
+            print("PASS prefetch before EOF, single request per episode, no restricted media")
     if args.case in ("errors","full"):
         for n in [3,5,6]:
+            before=counts[f"play {n}"]
             env["ERROR_EPISODE"]=str(n)
             output=case("business-error","--show",SID,"--episode",str(n))
             assert {3:"本集需要官方播放器或播放许可",5:"当前来源需要授权",6:"请求过于频繁"}[n] in output
             (root/f"business-error-{n}.log").write_text(output)
-            assert counts[f"play {n}"]==1
+            assert counts[f"play {n}"]==before+1
             assert not counts[f"item {n}-1"]
     if args.case in ("ui","full"):
         previous=counts["play 4"]

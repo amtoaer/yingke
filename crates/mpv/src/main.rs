@@ -1,4 +1,4 @@
-//! Only this process owns an mpv_handle. One worker = one immutable playback session.
+//! Only this process owns an mpv_handle. Each Open starts a new session on the same handle.
 //! FD 0 carries Wayland in embed mode, FD 1 is a private duplex control socket.
 use anyhow::{Result, bail, ensure};
 use libmpv2_sys as raw;
@@ -19,11 +19,12 @@ use yingke_core::{
 
 enum Input {
     Ready,
-    Control(Command),
+    Control(Message<Command>),
     Closed,
 }
 struct Player {
     ptr: *mut raw::mpv_handle,
+    active: bool,
     // The callback address must remain stable until after mpv_terminate_destroy returns.
     _wake: Box<Sender<Input>>,
 }
@@ -57,6 +58,7 @@ impl Player {
         ensure!(!h.is_null(), "无法创建 libmpv");
         let mut player = Player {
             ptr: h,
+            active: false,
             _wake: Box::new(signal),
         };
         for (key, value) in [
@@ -73,23 +75,18 @@ impl Player {
             ("ytdl", "no"),
             ("network-timeout", "12"),
             ("demuxer-max-bytes", "32MiB"),
-            ("vd-lavc-threads", "1"),
             ("audio-file-auto", "no"),
             ("sub-auto", "no"),
             ("autoload-files", "no"),
-            ("mute", if args.muted { "yes" } else { "no" }),
-            ("pause", if args.pause { "yes" } else { "no" }),
             ("hwdec", args.decoder.option()),
+            ("tls-verify", "yes"),
         ] {
             player.option(key, value)?;
         }
-        if matches!(args.source, Media::Https(_)) {
-            player.option("tls-verify", "yes")?;
-            if let Ok(path) = std::env::var("SSL_CERT_FILE")
-                && std::path::Path::new(&path).is_file()
-            {
-                player.option("tls-ca-file", &path)?;
-            }
+        if let Ok(path) = std::env::var("SSL_CERT_FILE")
+            && std::path::Path::new(&path).is_file()
+        {
+            player.option("tls-ca-file", &path)?;
         }
         if args.null_audio || args.output == VideoOutput::Test {
             player.option("ao", "null")?;
@@ -99,6 +96,7 @@ impl Player {
                 player.option("vo", "gpu-next")?;
                 player.option("gpu-api", "vulkan")?;
                 player.option("gpu-context", "waylandvk")?;
+                player.option("force-window", "yes")?;
             }
             VideoOutput::Window => {
                 player.option("vo", "gpu-next")?;
@@ -107,11 +105,6 @@ impl Player {
                 player.option("vo", "null")?;
                 player.option("hwdec", "no")?;
             }
-        }
-        player.option("volume", &args.volume.clamp(0., 100.).to_string())?;
-        player.option("speed", &args.speed.clamp(0.5, 3.).to_string())?;
-        if args.position > 0.0 {
-            player.option("start", &format!("{:.3}", args.position))?;
         }
         // SAFETY: h is exclusively managed here. The boxed channel outlives callback invocations.
         unsafe {
@@ -145,10 +138,10 @@ impl Player {
         let mut list = strings.iter().map(|s| s.as_ptr()).collect::<Vec<_>>();
         list.push(ptr::null());
         // SAFETY: null-terminated pointers live through the call. No interpolation via a shell.
-        check(unsafe { raw::mpv_command_async(self.ptr, 1, list.as_mut_ptr()) })
+        check(unsafe { raw::mpv_command(self.ptr, list.as_mut_ptr()) })
     }
-    fn load(&self, source: &Media) -> Result<()> {
-        let path = match source {
+    fn load(&mut self, args: Start) -> Result<()> {
+        let path = match &args.source {
             Media::File(p) => {
                 ensure!(
                     p.is_absolute() && p.is_file() && yingke_core::video(p),
@@ -167,9 +160,15 @@ impl Player {
             }
             Media::Official(_) | Media::Catalogue { .. } => bail!("该资源需要使用官方播放器"),
         };
+        self.active = false;
+        self.control(Command::Pause(args.pause))?;
+        self.control(Command::Mute(args.muted))?;
+        self.control(Command::Volume(args.volume))?;
+        self.control(Command::Speed(args.speed))?;
+        self.command(&["set", "start", &format!("{:.3}", args.position.max(0.))])?;
         self.command(&["loadfile", path, "replace"])
     }
-    fn control(&self, cmd: Command) -> Result<bool> {
+    fn control(&mut self, cmd: Command) -> Result<bool> {
         match cmd {
             Command::Pause(on) => self.command(&["set", "pause", if on { "yes" } else { "no" }])?,
             Command::Mute(on) => self.command(&["set", "mute", if on { "yes" } else { "no" }])?,
@@ -181,7 +180,11 @@ impl Player {
             }
             Command::Speed(s) => self.command(&["set", "speed", &s.clamp(0.5, 3.).to_string()])?,
             Command::Stop => return Ok(false),
-            Command::Open(_) => bail!("该播放会话已打开"),
+            Command::Unload => {
+                self.active = false;
+                self.command(&["stop"])?;
+            }
+            Command::Open(args) => self.load(args)?,
         }
         Ok(true)
     }
@@ -216,7 +219,7 @@ impl Player {
         }
     }
     fn pump(
-        &self,
+        &mut self,
         last: &mut Option<Instant>,
         emit: &mut impl FnMut(Event) -> Result<()>,
     ) -> Result<bool> {
@@ -229,8 +232,18 @@ impl Player {
                 match e.event_id {
                     raw::mpv_event_id_MPV_EVENT_NONE => return Ok(true),
                     raw::mpv_event_id_MPV_EVENT_SHUTDOWN => return Ok(false),
+                    raw::mpv_event_id_MPV_EVENT_QUEUE_OVERFLOW => bail!("播放器事件过载"),
+                    raw::mpv_event_id_MPV_EVENT_START_FILE if !e.data.is_null() => {
+                        // A rapid replacement can leave a previous START_FILE queued.
+                        let entry = (*e.data.cast::<mpv_event_start_file>()).playlist_entry_id;
+                        self.active = self.string(c"playlist/0/id").parse() == Ok(entry);
+                    }
+                    _ if !self.active => continue,
                     raw::mpv_event_id_MPV_EVENT_FILE_LOADED => {
                         emit(Event::Loaded)?;
+                        if let Ok(seconds) = self.string(c"duration").parse::<f64>() {
+                            emit(Event::Duration(seconds))?;
+                        }
                         emit(self.format())?;
                     }
                     raw::mpv_event_id_MPV_EVENT_VIDEO_RECONFIG => emit(self.format())?,
@@ -240,13 +253,12 @@ impl Player {
                             emit(self.position(t))?;
                         }
                     }
-                    raw::mpv_event_id_MPV_EVENT_COMMAND_REPLY => check(e.error)?,
-                    raw::mpv_event_id_MPV_EVENT_QUEUE_OVERFLOW => bail!("播放器事件过载"),
                     raw::mpv_event_id_MPV_EVENT_END_FILE if !e.data.is_null() => {
                         let end = &*e.data.cast::<mpv_event_end_file>();
                         if end.reason == mpv_end_file_reason_MPV_END_FILE_REASON_EOF {
+                            self.active = false;
                             emit(Event::End)?;
-                            return Ok(false);
+                            continue;
                         }
                         if end.reason == mpv_end_file_reason_MPV_END_FILE_REASON_ERROR {
                             let message = match end.error {
@@ -307,31 +319,36 @@ impl Player {
         }
     }
 }
-fn run(
-    mut read: UnixStream,
-    id: u64,
-    args: Start,
-    mut emit: impl FnMut(Event) -> Result<()>,
-) -> Result<()> {
+fn run(mut read: UnixStream, id: &mut u64, args: Start, write: &mut UnixStream) -> Result<()> {
     let (tx, rx) = mpsc::channel();
-    let player = Player::new(&args, tx.clone())?;
+    let mut player = Player::new(&args, tx.clone())?;
     thread::spawn(move || {
         while let Ok(m) = recv::<Command>(&mut read) {
-            if m.session != id {
-                continue;
-            }
-            if tx.send(Input::Control(m.body)).is_err() {
+            if tx.send(Input::Control(m)).is_err() {
                 return;
             }
         }
         let _ = tx.send(Input::Closed);
     });
-    player.load(&args.source)?;
+    player.load(args)?;
     let mut last = None;
     while let Ok(signal) = rx.recv() {
         let keep = match signal {
-            Input::Ready => player.pump(&mut last, &mut emit)?,
-            Input::Control(cmd) => player.control(cmd)?,
+            Input::Ready => player.pump(&mut last, &mut |ev| {
+                send(write, &Message::new(*id, ev)).map_err(Into::into)
+            })?,
+            Input::Control(m) => {
+                if matches!(m.body, Command::Open(_)) {
+                    if m.session <= *id {
+                        continue;
+                    }
+                    *id = m.session;
+                    last = None;
+                } else if m.session != *id {
+                    continue;
+                }
+                player.control(m.body)?
+            }
             Input::Closed => false,
         };
         if !keep {
@@ -348,17 +365,16 @@ fn main() -> Result<()> {
     let mut write = UnixStream::from(io::stdout().as_fd().try_clone_to_owned()?);
     write.set_write_timeout(Some(Duration::from_secs(3)))?;
     let message = recv::<Command>(&mut write)?;
-    let id = message.session;
+    let mut id = message.session;
     let Command::Open(args) = message.body else {
         bail!("缺少播放参数")
     };
     let read = write.try_clone()?;
-    let mut emit = |ev| {
-        send(&mut write, &Message::new(id, ev))?;
-        Ok(())
-    };
-    if let Err(error) = run(read, id, args, &mut emit) {
-        emit(Event::Error(error.to_string()))?;
+    if let Err(error) = run(read, &mut id, args, &mut write) {
+        send(
+            &mut write,
+            &Message::new(id, Event::Error(error.to_string())),
+        )?;
     }
     Ok(())
 }

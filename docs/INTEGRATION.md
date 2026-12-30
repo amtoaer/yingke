@@ -14,7 +14,7 @@
 
 ## 1　先用联调包跑通
 
-进入 `yingke-0.2.0-integration-linux-x86_64` 解压目录。若在源码目录操作，先执行 `./scripts/quiet scripts/release`。脚本使用 Bash、systemd 用户会话、Python 3 和 OpenSSL 3。客户端另需 [README](../README.md) 列出的运行库。三种模式都将整组进程限制在单核 40% 的目标内。只执行第一条即可做无桌面验收。
+进入 `yingke-0.2.0-integration-linux-x86_64` 解压目录。若在源码目录操作，先执行 `scripts/release`。脚本使用 Bash、Python 3 和 OpenSSL 3。客户端另需 [README](../README.md) 列出的运行库。只执行第一条即可做无桌面验收。
 
 ```sh
 ./scripts/integration test
@@ -45,7 +45,7 @@
 从源码根目录可以先直接运行 [Rust 示例](REPORT.html#rust-example)（`crates/hongguo/examples/in_process.rs`）。它只依赖工作区现有 crate。示例在内存中提供第 1、4 集，验证不会跨过缺集自动连播，第 4 集能收到 1.5 秒处的一条弹幕，播放请求明确返回 `AUTH_REQUIRED`。不启动 GUI，也不访问网络。首次编译需预先取齐 Cargo 依赖。
 
 ```sh
-./scripts/quiet cargo run --locked --offline -j 1 -p yingke-hongguo --example in_process
+cargo run --locked --offline -p yingke-hongguo --example in_process
 ```
 
 在联调包和普通发行包里可以打开离线报告，查看「接入手册」里的示例源码。编辑和构建请用完整源码包。
@@ -58,7 +58,7 @@
 | 方法 | 输入和输出 | 必须保持的约束 |
 | --- | --- | --- |
 | `page` | `&Query → Result<Page, Error>` | 业务页标记 `Feed::Catalogue`，剧 ID 和演员 ID 用稳定字符串。详情中的 `Episode.id` 使用真实分集 ID，`Media::Catalogue { number }` 保存集号 |
-| `stream` | `剧 ID、&Episode、优先清晰度 → Result<Stream, Error>` | 用户选集时才请求。只交付获准直接播放、通过检查的 HTTPS 媒体，临时地址留在内存。缺少权限时结束本次请求 |
+| `stream` | `剧 ID、&Episode、优先清晰度 → Result<Stream, Error>` | 选集时请求，自动连播可提前准备下一集。只交付获准直接播放、通过检查的 HTTPS 媒体，临时地址留在内存。缺少权限时结束本次请求 |
 | `comments` | `剧 ID、分集 ID → Result<CommentPage, Error>` | 时间相对本集起点，单位为秒。区分空列表、部分和截断。弹幕失败不终止视频 |
 | `artwork` | `图片地址 → Result<Vec<u8>, Error>` | 可选。只接受来源允许的图片，无法处理时返回 `Unsupported` |
 
@@ -99,12 +99,12 @@ ACTOR='9000000000000000301'
 `series` 输出 `total`、`listed` 和最前面的 32 个真实集号。总集数比可选集数大是有效状态。`play` 成功返回 `"checked":"mp4_init"`，只说明资源声明和文件头通过了检查，尚未验证解码、拖动或音轨。退出码 0 表示操作成功，1 表示请求或结果不满足条件，2 表示用法有误。测试库的媒体只有 720P，优先选择 1080P 时仍会得到 720P。
 
 ```sh
-./yingke-quiet --api-only "$ROOT" --show "$SERIES" --episode 1 --null-audio
-./yingke-quiet --api-only "$ROOT" --show "$SERIES" --episode 4 --null-audio
-./yingke-quiet --api-only "$ROOT" --show "$SERIES" --continue --paused --null-audio
+./yingke --api-only "$ROOT" --show "$SERIES" --episode 1 --null-audio
+./yingke --api-only "$ROOT" --show "$SERIES" --episode 4 --null-audio
+./yingke --api-only "$ROOT" --show "$SERIES" --continue --paused --null-audio
 ```
 
-在源码树使用上面的播放器命令时，改成 `./dist/yingke-quiet`。如需指标，在启动命令前加 `YINGKE_METRICS=1`。建议只留集号、时钟、尺寸、解码器、状态码和计数。
+在源码树使用上面的播放器命令时，改成 `./dist/yingke`。如需指标，在启动命令前加 `YINGKE_METRICS=1`。建议只留集号、时钟、尺寸、解码器、状态码和计数。
 
 ### 最小的两条响应
 
@@ -169,14 +169,14 @@ ACTOR='9000000000000000301'
 
 ### 先找最后一个成功步骤
 
-用 `YINGKE_METRICS=1` 启动测试版，按同一组 `session` 和 `ep` 观察。以下内容摘自本次[样片日志](evidence/0.2.0/fixture.txt)，省略了无关字段。换集、切清晰度或重启播放进程时，会话号可能变化。
+用 `YINGKE_METRICS=1` 启动测试版，按同一组 `session` 和 `ep` 观察。以下内容摘自本次[样片日志](evidence/0.2.0/fixture.txt)，省略了无关字段。换集和切清晰度时会分配新会话号，解码器和输出方式不变时复用同一播放进程。
 
 | 日志中看到的内容 | 说明 | 如果停在这里 |
 | --- | --- | --- |
 | `source=Catalogue … episodes=6` | 业务来源已返回详情，识别了 6 集 | 核对页面可选集号和稳定分集 ID。仅浏览详情不会提前取流 |
 | `display init wait_ms=169 import_formats=28` | 设备已给出可导入的图像格式 | 这些数值因环境而异。冷启动最多等 10 秒，显式独立窗口无需等待 |
 | `stream source=catalogue session=1 ep=4 … refreshed=true quality=720` | 选中第 4 集，检查了媒体头，本次刷新过一次地址 | 若只看到 `stream unavailable`，先运行 `./scripts/integration check "$ROOT" play "$SERIES" 4` 确定业务错误 |
-| `player open session=1 ep=4` | 已启动播放进程 | 检查地址能否重复读取、TLS 信任和 libmpv 支持。此时还不能确认已出画 |
+| `player open session=1 ep=4` | 已请求播放进程打开本集 | 检查地址能否重复读取、TLS 信任和 libmpv 支持。此时还不能确认已出画 |
 | `comments session=1 count=18` | 同集定时弹幕已返回，和视频异步加载 | 在播放器按 D 确认开关，检查时间是否以本集开头为零点 |
 | `player tick … audio=10.875 … path=Direct` | 已有音频时间戳，Rune 已完成内嵌导入 | 连续观察两次以上。在非暂停状态下确认 `pos`、`audio` 和 `frames` 都增长 |
 | `player eof session=1 ep=1` | 当前集自然结束 | 检查下一集是否连续、是否开启自动连播，以及下一次取流是否成功 |
@@ -196,7 +196,7 @@ ACTOR='9000000000000000301'
 | `RATE_LIMITED` 或 HTTP 429 | 服务配额及运营方给出的等待时间 | 不自动轮询，不切换来源重试 |
 | `NETWORK`、`TIMEOUT`、`HTTP` | 域名、TLS 信任链、超时和状态码 | 报告服务错误，部分只读页面可显示已标注的缓存 |
 | `TOO_LARGE` | 页大小、图片体积、弹幕数量 | 超出边界即停止读取 |
-| `play` 返回成功但画面没有出现 | 是否能二次读取、libmpv 与 GPU 驱动、是否有活动桌面输出 | 用 `--window` 测独立窗口，用 `--hwdec no` 分离硬解故障。软件解码可能受 CPU 配额影响 |
+| `play` 返回成功但画面没有出现 | 是否能二次读取、libmpv 与 GPU 驱动、是否有活动桌面输出 | 用 `--window` 测独立窗口，用 `--hwdec no` 分离硬解故障 |
 | 重启后找不到进度 | 剧 ID、实际集号、续看设置，外部服务另核对地址和模式 | 在线进度跟随剧 ID 和集号。缺集或集号重复时停在选集页。旧在线进度不迁移 |
 
 ### 最少还要向内容方确认的事项
@@ -212,7 +212,7 @@ ACTOR='9000000000000000301'
 - [ ] 先浏览和翻页，确认尚未请求播放资源。打开第 4 集时只请求第 4 集。播放面板、弹幕和历史中的集号一致。
 - [ ] 第 1、4 集分别出画，按 I 能看到有进展的时间与音频时钟。保存一次静音截图和匿名测量记录。
 - [ ] 拖动到一处新位置后关闭并重启，在相同来源和模式下通过 `--continue --paused` 核对进度。
-- [ ] 第 1 集到达 EOF 后进入第 2 集。关闭自动连播后重做，确认停在第 1 集末尾。缺集时不跨号。
+- [ ] 开启连播时，第 1 集到达 EOF 前请求第 2 集，EOF 后复用该请求进入第 2 集。关闭自动连播后重做，确认停在第 1 集末尾。缺集时不跨号。
 - [ ] 验证过期只刷新一次，未授权、限流、受保护响应不触发媒体 GET。切集后较早返回的弹幕不会覆盖当前集。
 - [ ] 用 `sha256sum --check SHA256SUMS` 核对本地交付目录。对真实红果的验收另记来源、剧名、集号、日期、实际画面和受限项目。样片和其他客户端的结果分开列出。
 

@@ -11,9 +11,9 @@
 在 Linux x86_64 上，进入 `dist/` 或解压后的 Linux 包目录。下面三条命令任选一条，分别是红果首集、上次进度和离线连播。首集和续看会访问官网。去掉 `--null-audio` 即可使用系统音频。
 
 ```sh
-./yingke-quiet --show 7481108346636864536 --episode 1 --null-audio
-./yingke-quiet --show 7481108346636864536 --continue --null-audio
-./yingke-quiet --offline --null-audio samples/连播测试.m3u
+./yingke --show 7481108346636864536 --episode 1 --null-audio
+./yingke --show 7481108346636864536 --continue --null-audio
+./yingke --offline --null-audio samples/连播测试.m3u
 ```
 
 如果要继续开发，优先解压联调包。第一条用 Rust 检查器访问临时的本机服务，不打开窗口。第二条会在桌面中打开《暮色列车 · 样片》。点第 4 集可以测试过期地址刷新、拖动和弹幕。测试窗口关闭后会清理临时资料。
@@ -103,13 +103,12 @@
 
 全部 43 个 Rust 测试和严格 Clippy 通过。8 个 GET 操作均有 OpenAPI 参数和响应校验，另用发行版检查器验证了 18 项本地服务行为，以及接入手册给出的两条精简响应。Rust 示例可独立运行，不需要 Go、Node、业务服务或图形桌面。
 
-构建和回归均使用低优先级、单个 Cargo 作业、单逻辑核亲和性和 40% 的进程组配额。重建两个发行版本期间，整个任务组平均占用单核 37.0%。从 Rust 测试到官网和联调回归的这一轮平均为 20.3%。它们含启动、GPU 等待和网络等待，不能当作连续播放的 CPU 占用。限载无法保证显卡功耗或风扇噪声。
+原 0.2.0 交付版构建和回归均使用低优先级、单个 Cargo 作业、单逻辑核亲和性和 40% 的进程组配额。重建两个发行版本期间，整个任务组平均占用单核 37.0%。从 Rust 测试到官网和联调回归的这一轮平均为 20.3%。它们含启动、GPU 等待和网络等待，不能当作连续播放的 CPU 占用。限载无法保证显卡功耗或风扇噪声。
 
 | 文件 | 用途 |
 | --- | --- |
-| `yingke-quiet` | 保留旁边的 `yingke` 与 `scripts/limit.py`，通过 systemd 用户会话限载启动 |
 | `yingke` | 单文件版，内含播放进程。直接运行不会自动施加 CPU 配额 |
-| `yingke-0.2.0-linux-x86_64.tar.zst` | 普通 Linux 包，主程序和播放进程分开，包含限载启动器、样片和文档 |
+| `yingke-0.2.0-linux-x86_64.tar.zst` | 普通 Linux 包，主程序和播放进程分开，包含样片和文档 |
 | `yingke-0.2.0-integration-linux-x86_64.tar.zst` | 开发联调包，包含单文件版、检查器、临时 HTTPS 样片服务、测试脚本和文档 |
 | `yingke-0.2.0-source.tar.zst` | Rust 工作区、锁文件、主题、接口规范、示例、测试、文档和打包脚本。首次构建需取齐依赖 |
 | `yingke-0.2.0-1-x86_64.pkg.tar.zst` | 本机生成的未签名 Arch 包，未安装到系统 |

@@ -70,4 +70,4 @@
 
 - 从同一次构建得到两种分发形式。单文件程序大小为 59,785,048 字节，首次播放时在缓存中解出配套的工作进程。双文件压缩包可以避开缓存目录禁止执行的问题。两者都需要本机动态库，已检查当前环境下主程序和播放进程的动态链接依赖。
 - 使用 `scripts/package` 生成归档、依赖声明、校验清单和带摘要的 PKGBUILD。再以普通用户运行 `tests/package.sh`，通过 makepkg 从本地归档创建 Arch 包，在临时目录分别解包。核对两个可执行文件逐字节一致、源码清单、限速启动器与桌面入口，运行单文件、Linux 包和 Arch 包中的版本检查。解包后的 Linux 和 Arch 版本均使用各自随包动画成功进入 Direct。未安装到系统。
-- 优先在解压目录中执行 `./yingke-quiet`。Arch 应用菜单同样默认走限速入口。单独执行 `./yingke` 没有额外的 CPU 配额。可用 `./yingke-quiet --offline --null-audio samples/连播测试.m3u` 自测。详见[使用说明](../README.md)。
+- 当前版本在解压目录中直接执行 `./yingke`。可用 `./yingke --offline --null-audio samples/连播测试.m3u` 自测。详见[使用说明](../README.md)。

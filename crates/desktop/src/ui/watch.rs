@@ -605,10 +605,7 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
                 "自动连播  关"
             },
             s.settings().auto_next,
-            |s, _| {
-                s.lib.settings.auto_next = !s.settings().auto_next;
-                s.persist()
-            },
+            |s, _| s.toggle_auto_next(),
         ))
         .child(space())
         .child(btn(t, "help", &KEYS, "快捷键", |s, _| {
