@@ -40,28 +40,75 @@ pub(super) struct Prefetch {
     episode: Episode,
     quality: u32,
     token: CancellationToken,
-    result: Option<Result<Stream, Error>>,
+    result: Option<Result<Prepared, Error>>,
+    queued: bool,
+}
+
+impl Prefetch {
+    fn expired(&self) -> bool {
+        matches!(&self.result, Some(Ok(media)) if expires_within(media.expires_at, 3))
+    }
 }
 
 impl Player {
     pub fn resolving(&self) -> bool {
         matches!(self.opening, Some(Opening::Resolving { .. }))
     }
+}
 
-    fn stream_source(&mut self, mut media: Stream) -> Result<Media, String> {
-        let proxy = if let Some(proxy) = media.take_proxy() {
-            proxy
+pub(crate) struct Prepared {
+    source: Media,
+    proxy: Option<MediaProxy>,
+    width: u32,
+    height: u32,
+    seconds: f64,
+    quality: u32,
+    bytevc2_downgrade_from: Option<u32>,
+    expires_at: Option<u64>,
+    refreshed: bool,
+}
+
+impl Prepared {
+    pub(crate) async fn prepare(
+        mut media: Stream,
+        token: &CancellationToken,
+    ) -> Result<Self, Error> {
+        if media.bytevc2() {
+            media = yingke_hongguo::prepare_bytevc2(media, token.clone()).await?;
+        }
+        let Stream {
+            width,
+            height,
+            seconds,
+            quality,
+            bytevc2_downgrade_from,
+            expires_at,
+            refreshed,
+            ..
+        } = media;
+        let (source, proxy) = if let Some(proxy) = media.take_proxy() {
+            (Media::Loopback(proxy.url().to_owned()), Some(proxy))
         } else if media.bytevc2() {
-            return Err("ByteVC2 片源需要转码器支持".into());
+            return Err(Error::App("ByteVC2 片源需要转码器支持".into()));
         } else if media.protected() {
-            MediaProxy::start(media).map_err(|error| error.to_string())?
+            let proxy = tokio::task::spawn_blocking(move || MediaProxy::start(media))
+                .await
+                .map_err(|_| Error::Network)??;
+            (Media::Loopback(proxy.url().to_owned()), Some(proxy))
         } else {
-            self.proxy = None;
-            return Ok(Media::Https(media.url));
+            (Media::Https(media.url), None)
         };
-        let source = Media::Loopback(proxy.url().to_string());
-        self.proxy = Some(proxy);
-        Ok(source)
+        Ok(Self {
+            source,
+            proxy,
+            width,
+            height,
+            seconds,
+            quality,
+            bytevc2_downgrade_from,
+            expires_at,
+            refreshed,
+        })
     }
 }
 
@@ -99,7 +146,15 @@ impl State {
                 && next.episode == self.lib.shows[id].episodes[index]
                 && next.quality == quality
                 && !next.token.is_cancelled()
+                && !next.expired()
         });
+        let worker = if self.player.clock.ended && prefetch.as_ref().is_some_and(|next| next.queued)
+        {
+            self.save_position();
+            self.player.worker.take()
+        } else {
+            None
+        };
         let idle_worker = self.finish_session();
         let s = &self.lib.shows[id];
         let e = &s.episodes[index];
@@ -122,6 +177,7 @@ impl State {
         };
         self.player = Player {
             opening: Some(opening),
+            worker,
             idle_worker,
             prefetch,
             id: id.into(),
@@ -157,7 +213,10 @@ impl State {
             return false;
         };
         let wait = since.elapsed();
-        if *output == VideoOutput::Embed && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        if p.worker.is_none()
+            && *output == VideoOutput::Embed
+            && std::env::var_os("WAYLAND_DISPLAY").is_some()
+        {
             // Rune's CPU boot can show the window before the Vulkan device is
             // ready. Do not silently select the fallback window on a cold start.
             let count = Worker::import_formats().len();
@@ -179,7 +238,7 @@ impl State {
                 .map(|ep| (s, ep))
         }) else {
             self.player.opening = None;
-            self.cancel_prefetch();
+            self.finish_session();
             self.player.clock.failed = Some("分集列表已更新，请返回详情重新选集".into());
             return true;
         };
@@ -188,8 +247,9 @@ impl State {
         let catalogue = matches!(source, Media::Catalogue { .. });
         let output = *output;
         let decoder = *decoder;
+        let advancing = p.worker.is_some();
         let (token, ready) = if let Some(next) = self.player.prefetch.take()
-            && !matches!(&next.result, Some(Ok(media)) if expires_within(media.expires_at, 3))
+            && (advancing || !next.expired())
             && !matches!(next.result, Some(Err(Error::Network | Error::Timeout)))
         {
             (next.token, next.result)
@@ -219,7 +279,7 @@ impl State {
         true
     }
 
-    pub fn resolved(&mut self, session: u64, stream: Result<Stream, Error>) -> bool {
+    pub fn resolved(&mut self, session: u64, stream: Result<Prepared, Error>) -> bool {
         let p = &mut self.player;
         if self.route != Route::Player {
             return false;
@@ -227,6 +287,12 @@ impl State {
         if let Some(next) = &mut p.prefetch
             && next.session == session
         {
+            if let Ok(media) = &stream
+                && !expires_within(media.expires_at, 3)
+                && let Some(worker) = &mut p.worker
+            {
+                next.queued = worker.send(Command::QueueNext(media.source.clone()));
+            }
             next.result = Some(stream);
             return false;
         }
@@ -272,17 +338,10 @@ impl State {
                 if !catalogue {
                     p.comment_status = "本集暂无弹幕".into()
                 }
-                let source = match p.stream_source(media) {
-                    Ok(source) => source,
-                    Err(message) => {
-                        p.clock.failed = Some(message);
-                        p.show();
-                        return true;
-                    }
-                };
+                p.proxy = media.proxy;
                 let cfg = &self.lib.settings;
                 let open = Start {
-                    source,
+                    source: media.source,
                     output,
                     decoder,
                     position: p.clock.time,
@@ -317,6 +376,15 @@ impl State {
     }
     fn open_worker(&mut self, open: Start) {
         let p = &mut self.player;
+        if let Some(worker) = &mut p.worker {
+            if worker.advance(p.clock.id, open.clone()) {
+                if self.options.metrics {
+                    p.metrics("advance");
+                }
+                return;
+            }
+            p.worker = None;
+        }
         match Worker::launch(
             p.clock.id,
             open,
@@ -394,6 +462,9 @@ impl State {
 
     fn cancel_prefetch(&mut self) {
         if let Some(next) = self.player.prefetch.take() {
+            if next.queued {
+                self.player.send(Command::CancelNext);
+            }
             next.token.cancel();
         }
     }
@@ -433,6 +504,7 @@ impl State {
                 quality,
                 token,
                 result: None,
+                queued: false,
             });
         }
     }

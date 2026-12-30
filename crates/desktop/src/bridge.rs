@@ -73,6 +73,7 @@ pub struct Worker {
     viewport: flume::Sender<(i32, i32, f64)>,
     pub started: Instant,
     current: (i32, i32, f64),
+    frame_id: u64,
     pub count: u64,
     pub first_frame_ms: Option<u128>,
 }
@@ -174,9 +175,20 @@ impl Worker {
             started,
             viewport,
             current: (0, 0, 0.),
+            frame_id: 0,
             count: 0,
             first_frame_ms: None,
         })
+    }
+    pub fn advance(&mut self, session: u64, open: Start) -> bool {
+        self.session = session;
+        self.started = Instant::now();
+        self.count = 0;
+        self.first_frame_ms = None;
+        self.send(Command::Advance(open))
+    }
+    pub fn holding_frame(&self) -> bool {
+        self.count == 0 && self.screen.last_import_path().is_some()
     }
     fn request_stop(&mut self) -> Option<Child> {
         let child = self.child.take()?;
@@ -212,14 +224,17 @@ impl Worker {
                 SurfaceContentUpdate::Frame(frame) => current = Some(frame),
                 SurfaceContentUpdate::Clear => {
                     current = None;
-                    self.screen.clear();
+                    if !self.holding_frame() {
+                        self.screen.clear();
+                    }
                 }
                 SurfaceContentUpdate::Unchanged => {}
             }
         }
         if let Some(frame) = current {
             self.count = self.count.wrapping_add(1);
-            push(&self.screen, frame, self.count)?;
+            self.frame_id = self.frame_id.wrapping_add(1);
+            push(&self.screen, frame, self.frame_id)?;
             self.first_frame_ms
                 .get_or_insert_with(|| self.started.elapsed().as_millis());
             return Ok(true);

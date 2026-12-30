@@ -23,24 +23,38 @@ fn resume(desktop: &Desktop, ep: u32, saved: f64) -> Result<()> {
     Ok(())
 }
 
+fn brightness(desk: &Desktop) -> Result<f64> {
+    let ppm = desk.run("grim", &["-t", "ppm", "-g", "110,310 700x244", "-"])?;
+    let rgb = ppm.splitn(4, |&b| b == b'\n').nth(3).unwrap();
+    Ok(rgb.iter().map(|&n| n as u64).sum::<u64>() as f64 / rgb.len() as f64)
+}
+
 #[test]
-#[ignore = "requires headless Sway"]
+#[ignore = "requires headless Sway and grim"]
 fn autoplay_and_resume() -> Result<()> {
     let desk = Desktop::new(Fault::Restricted)?;
     let mut app = desk.play("1", &[])?;
     app.direct(1, 1)?;
     let worker = app.worker()?;
     for _ in 0..50 {
-        if desk.server.count("play 2") > 0 {
+        if desk.server.count("item 2-1") >= 2 {
             break;
         }
         sleep(100);
     }
     assert_eq!(desk.server.count("play 2"), 1);
+    assert_eq!(desk.server.count("item 2-1"), 2);
     assert!(!app.log()?.contains("player eof"));
     desk.pointer.drag(512, 841, 736)?;
+    let start = Instant::now();
+    while !app.log()?.contains("player tick session=2 ") && start.elapsed().as_secs() < 6 {
+        let level = brightness(&desk)?;
+        ensure!(level > 30., "dark frame during autoplay: {level}");
+    }
     app.wait("player eof session=1 ep=1 ")?;
+    app.wait("player advance session=2 ep=2 .*path=Direct")?;
     app.wait("player tick session=2 ep=2 .*audio=[0-9].*path=Direct")?;
+    assert_eq!(desk.server.count("item 2-1"), 2);
     app.wait("comments session=2 count=18")?;
     assert_eq!(app.worker()?, worker);
     desk.key("space")?;
@@ -178,10 +192,7 @@ fn motion_with_comments() -> Result<()> {
     while start.elapsed().as_secs() < 7 {
         let x = 150 + 60 * (levels.len() as u32 % 20).abs_diff(10);
         desk.pointer.motion(x, 410)?;
-        let ppm = desk.run("grim", &["-t", "ppm", "-g", "110,310 700x244", "-"])?;
-        let rgb = ppm.splitn(4, |&b| b == b'\n').nth(3).unwrap();
-        let level = rgb.iter().map(|&n| n as u64).sum::<u64>() as f64 / rgb.len() as f64;
-        levels.push(level);
+        levels.push(brightness(&desk)?);
     }
     levels.sort_by(f64::total_cmp);
     ensure!(

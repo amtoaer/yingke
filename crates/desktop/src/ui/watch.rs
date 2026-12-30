@@ -297,11 +297,15 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
         SurfaceFit::Fit
     };
     let (vw, vh) = p.clock.size;
-    let mut display = el()
+    let display = el()
         .absolute(0., 0.)
         .size(w, h)
-        .key(format!("surface-{}-{vw}-{vh}", p.clock.id))
-        .native_surface(&worker.screen, fit)
+        .key(format!("surface-{}", worker.screen.id().get()))
+        .native_surface(&worker.screen, fit);
+    let mut layout = el()
+        .absolute(0., 0.)
+        .size(w, h)
+        .key(format!("video-layout-{}-{vw}-{vh}", p.clock.id))
         .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
             if !pip {
                 s.player.danmaku.resize(w, h);
@@ -317,7 +321,7 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
             s.player.resize(x, y, scale);
         });
     if pip {
-        display = display.on_mount_any(move |tx| {
+        layout = layout.on_mount_any(move |tx| {
             if let Some(size) = pip_size((vw, vh), w.max(h)) {
                 tx.set_window_size_limits(pip_size((vw, vh), MIN_PIP_EDGE), None);
                 tx.set_window_aspect_ratio(Some(size));
@@ -327,7 +331,7 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
             }
         });
     }
-    body.child(display)
+    body.child(display).child(layout)
 }
 
 pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) -> El {
@@ -386,7 +390,8 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
             },
         );
     body = body.child(gestures);
-    if c.ended || c.failed.is_some() || !c.loaded || detached || s.pip.is_some() {
+    let opening = !c.loaded && !p.embedded().is_some_and(|w| w.holding_frame());
+    if c.ended || c.failed.is_some() || opening || detached || s.pip.is_some() {
         let msg = if c.ended {
             "本集已播完"
         } else if let Some(e) = &c.failed {

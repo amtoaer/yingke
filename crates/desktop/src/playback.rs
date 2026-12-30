@@ -9,6 +9,7 @@ use crate::{
 use danmaku::Danmaku;
 pub use danmaku::STICKER_SIZE;
 use poll::FirstFrame;
+pub(crate) use session::Prepared;
 use session::{Opening, Prefetch};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;

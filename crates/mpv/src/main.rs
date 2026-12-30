@@ -1,4 +1,4 @@
-//! Only this process owns an mpv_handle. Each Open starts a new session on the same handle.
+//! Only this process owns an mpv_handle. Open and Advance start new sessions on the same handle.
 //! FD 0 carries Wayland in embed mode, FD 1 is a private duplex control socket.
 use anyhow::{Result, bail, ensure};
 use libmpv2_sys as raw;
@@ -22,9 +22,16 @@ enum Input {
     Control(Message<Command>),
     Closed,
 }
+#[derive(PartialEq)]
+enum Phase {
+    Waiting,
+    Playing(i64),
+    Ended,
+}
 struct Player {
     ptr: *mut raw::mpv_handle,
-    active: bool,
+    phase: Phase,
+    queued: Option<(i64, Media)>,
     // The callback address must remain stable until after mpv_terminate_destroy returns.
     _wake: Box<Sender<Input>>,
 }
@@ -58,7 +65,8 @@ impl Player {
         ensure!(!h.is_null(), "无法创建 libmpv");
         let mut player = Player {
             ptr: h,
-            active: false,
+            phase: Phase::Waiting,
+            queued: None,
             _wake: Box::new(signal),
         };
         for (key, value) in [
@@ -70,6 +78,8 @@ impl Player {
             ("input-default-bindings", "no"),
             ("input-vo-keyboard", "no"),
             ("idle", "yes"),
+            ("prefetch-playlist", "yes"),
+            ("gapless-audio", "yes"),
             ("stop-screensaver", "no"),
             ("clipboard-backends", "vo"),
             ("ytdl", "no"),
@@ -141,8 +151,8 @@ impl Player {
         // SAFETY: null-terminated pointers live through the call. No interpolation via a shell.
         check(unsafe { raw::mpv_command(self.ptr, list.as_mut_ptr()) })
     }
-    fn load(&mut self, args: Start) -> Result<()> {
-        let path = match &args.source {
+    fn path(source: &Media) -> Result<&str> {
+        Ok(match source {
             Media::Https(s) => {
                 https_url(s)?;
                 s.as_str()
@@ -152,14 +162,18 @@ impl Player {
                 s.as_str()
             }
             Media::Official(_) | Media::Catalogue { .. } => bail!("该资源需要使用官方播放器"),
-        };
-        self.active = false;
+        })
+    }
+    fn load(&mut self, args: Start) -> Result<()> {
+        let path = Self::path(&args.source)?;
+        self.phase = Phase::Waiting;
+        self.queued = None;
         self.control(Command::Pause(args.pause))?;
         self.control(Command::Mute(args.muted))?;
         self.control(Command::Volume(args.volume))?;
         self.control(Command::Speed(args.speed))?;
-        self.command(&["set", "start", &format!("{:.3}", args.position.max(0.))])?;
-        self.command(&["loadfile", path, "replace"])
+        let start = format!("start={:.3}", args.position.max(0.));
+        self.command(&["loadfile", path, "replace", "-1", &start])
     }
     fn control(&mut self, cmd: Command) -> Result<bool> {
         match cmd {
@@ -174,10 +188,39 @@ impl Player {
             Command::Speed(s) => self.command(&["set", "speed", &s.clamp(0.5, 3.).to_string()])?,
             Command::Stop => return Ok(false),
             Command::Unload => {
-                self.active = false;
+                self.phase = Phase::Waiting;
+                self.queued = None;
                 self.command(&["stop"])?;
             }
-            Command::Open(args) => self.load(args)?,
+            Command::QueueNext(source) => {
+                if matches!(self.phase, Phase::Playing(_))
+                    && self.queued.is_none()
+                    && let Ok(path) = Self::path(&source)
+                    && self.command(&["loadfile", path, "append"]).is_ok()
+                    && self.string(c"idle-active") != "yes"
+                {
+                    self.queued = Some((self.string(c"playlist/1/id").parse()?, source));
+                }
+            }
+            Command::CancelNext => {
+                if self.queued.take().is_some() {
+                    if self.phase == Phase::Ended {
+                        self.command(&["stop"])?;
+                    } else {
+                        self.command(&["playlist-remove", "1"])?;
+                    }
+                }
+            }
+            Command::Advance(args)
+                if self.phase == Phase::Ended
+                    && self
+                        .queued
+                        .as_ref()
+                        .is_some_and(|(_, source)| *source == args.source) =>
+            {
+                self.phase = Phase::Waiting;
+            }
+            Command::Advance(args) | Command::Open(args) => self.load(args)?,
         }
         Ok(true)
     }
@@ -211,6 +254,9 @@ impl Player {
                 .filter(|s| s.is_finite()),
         }
     }
+    fn awaiting_advance(&self) -> bool {
+        self.phase == Phase::Ended && self.queued.is_some()
+    }
     fn pump(
         &mut self,
         last: &mut Option<Instant>,
@@ -220,7 +266,9 @@ impl Player {
         // SAFETY: event and payloads borrow the mpv client through the next wait_event call.
         // Values are copied immediately, checking event tag, property format, and pointer first.
         unsafe {
-            loop {
+            // mpv keeps playing. Leave its next START_FILE in the queue until
+            // the desktop commits the new session or cancels the transition.
+            while !self.awaiting_advance() {
                 let e = &*mpv_wait_event(self.ptr, 0.);
                 match e.event_id {
                     raw::mpv_event_id_MPV_EVENT_NONE => return Ok(true),
@@ -229,9 +277,15 @@ impl Player {
                     raw::mpv_event_id_MPV_EVENT_START_FILE if !e.data.is_null() => {
                         // A rapid replacement can leave a previous START_FILE queued.
                         let entry = (*e.data.cast::<mpv_event_start_file>()).playlist_entry_id;
-                        self.active = self.string(c"playlist/0/id").parse() == Ok(entry);
+                        if self.queued.as_ref().is_some_and(|(id, _)| *id == entry) {
+                            self.queued = None;
+                            self.command(&["playlist-remove", "0"])?;
+                        } else if self.string(c"playlist/0/id").parse() != Ok(entry) {
+                            continue;
+                        }
+                        self.phase = Phase::Playing(entry);
                     }
-                    _ if !self.active => continue,
+                    _ if !matches!(self.phase, Phase::Playing(_)) => continue,
                     raw::mpv_event_id_MPV_EVENT_FILE_LOADED => {
                         emit(Event::Loaded)?;
                         if let Ok(seconds) = self.string(c"duration").parse::<f64>() {
@@ -248,8 +302,11 @@ impl Player {
                     }
                     raw::mpv_event_id_MPV_EVENT_END_FILE if !e.data.is_null() => {
                         let end = &*e.data.cast::<mpv_event_end_file>();
+                        if self.phase != Phase::Playing(end.playlist_entry_id) {
+                            continue;
+                        }
                         if end.reason == mpv_end_file_reason_MPV_END_FILE_REASON_EOF {
-                            self.active = false;
+                            self.phase = Phase::Ended;
                             emit(Event::End)?;
                             continue;
                         }
@@ -309,6 +366,7 @@ impl Player {
                     _ => {}
                 }
             }
+            Ok(true)
         }
     }
 }
@@ -326,12 +384,10 @@ fn run(mut read: UnixStream, id: &mut u64, args: Start, write: &mut UnixStream) 
     player.load(args)?;
     let mut last = None;
     while let Ok(signal) = rx.recv() {
-        let keep = match signal {
-            Input::Ready => player.pump(&mut last, &mut |ev| {
-                send(write, &Message::new(*id, ev)).map_err(Into::into)
-            })?,
+        match signal {
+            Input::Ready => {}
             Input::Control(m) => {
-                if matches!(m.body, Command::Open(_)) {
+                if matches!(m.body, Command::Open(_) | Command::Advance(_)) {
                     if m.session <= *id {
                         continue;
                     }
@@ -340,11 +396,19 @@ fn run(mut read: UnixStream, id: &mut u64, args: Start, write: &mut UnixStream) 
                 } else if m.session != *id {
                     continue;
                 }
-                player.control(m.body)?
+                let pending = player.awaiting_advance();
+                if !player.control(m.body)? {
+                    break;
+                }
+                if !pending {
+                    continue;
+                }
             }
-            Input::Closed => false,
-        };
-        if !keep {
+            Input::Closed => break,
+        }
+        if !player.pump(&mut last, &mut |ev| {
+            send(write, &Message::new(*id, ev)).map_err(Into::into)
+        })? {
             break;
         }
     }

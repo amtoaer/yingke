@@ -1,6 +1,7 @@
 //! One network thread. UI navigation cancels work and carries a monotonically increasing id.
 mod cache;
 
+use crate::playback::Prepared;
 use cache::DiskCache;
 use lru::LruCache;
 use rune::{Image, ImageCache, ImageLimits, Waker};
@@ -29,11 +30,7 @@ enum Request {
 pub enum Update {
     Page(u64, Box<Reply>),
     Sibling(u64, Box<yingke_core::Show>),
-    Stream(
-        u64,
-        CancellationToken,
-        Result<yingke_hongguo::Stream, Error>,
-    ),
+    Stream(u64, CancellationToken, Result<Prepared, Error>),
     Comments(u64, CancellationToken, Result<CommentPage, Error>),
     Art(String, Option<Vec<u8>>),
     Cleared,
@@ -215,21 +212,12 @@ impl NetworkWorker {
                 Some(Update::page(id, page))
             }
             Request::Resolve(id, series, ep, quality, token) => {
-                let result = if let Some(provider) = provider {
-                    cancellable(&token, provider.stream(&series, &ep, quality)).await?
-                } else {
-                    Err(Error::Network)
-                };
-                let result = match result {
-                    Ok(stream) if stream.bytevc2() => {
-                        cancellable(
-                            &token,
-                            yingke_hongguo::prepare_bytevc2(stream, token.clone()),
-                        )
-                        .await?
-                    }
-                    other => other,
-                };
+                let result = cancellable(&token, async {
+                    let provider = provider.ok_or(Error::Network)?;
+                    let stream = provider.stream(&series, &ep, quality).await?;
+                    Prepared::prepare(stream, &token).await
+                })
+                .await?;
                 Some(Update::Stream(id, token, result))
             }
             Request::Comments(id, series, episode, token) => {

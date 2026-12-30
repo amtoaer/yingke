@@ -1,7 +1,7 @@
 use crate::Media;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::io::{self, Read, Write};
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const MAX: usize = 128 * 1024;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +61,9 @@ pub struct Start {
 #[derive(Serialize, Deserialize)]
 pub enum Command {
     Open(Start),
+    QueueNext(Media),
+    CancelNext,
+    Advance(Start),
     Pause(bool),
     Seek(f64),
     Volume(f64),

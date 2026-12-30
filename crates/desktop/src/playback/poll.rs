@@ -123,7 +123,7 @@ impl Player {
         let timed_out = self.startup.expired(
             Instant::now(),
             !in_tray,
-            worker.screen.last_import_path().is_some(),
+            worker.count > 0 && worker.screen.last_import_path().is_some(),
         );
         if worker.screen.last_error().is_some() || timed_out {
             self.clock.failed = Some("当前显示环境无法导入画面".into());
@@ -171,6 +171,9 @@ impl State {
                 {
                     let id = p.id.clone();
                     self.play(&id, next, 0.);
+                    if self.player.worker.is_some() {
+                        self.start_pending(tx);
+                    }
                 } else {
                     self.player.idle_worker = self.finish_session();
                 }
