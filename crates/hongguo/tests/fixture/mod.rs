@@ -1,4 +1,4 @@
-//! Loopback-only counterpart of tests/contract.py for isolated GUI tests.
+//! Loopback-only source for the desktop playback tests.
 use crate::{CommentPage, DramaSource, Error, Page, Provider, Query, Result, Stream, net};
 use std::path::PathBuf;
 use yingke_core::Episode;

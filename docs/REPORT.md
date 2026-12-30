@@ -91,7 +91,6 @@
 | `bytevc2/` | 可选的 `yingke-bvc2-ffmpeg` 转码组件包、对应源码包和独立校验文件 |
 | `yingke-0.2.0-source.tar.zst` | Rust 工作区、锁文件、主题、样片、测试、文档和打包脚本。首次构建需取齐依赖 |
 | `yingke-0.2.0-1-x86_64.pkg.tar.zst` | 本机生成的未签名 Arch 包，未安装到系统 |
-| `VERIFIED.md` | 解包后的程序、播放进程和归档校验结果。仅在完整交付目录提供 |
 | `SHA256SUMS`、`PKGBUILD` | 在完整 `dist/` 目录校验文件，或使用本地 Linux 归档打包 |
 
 [运行依赖与操作](../README.md) · [复现步骤和读数解释](TESTING.md) · [官网探针](evidence/0.2.0/catalogue.txt) · [公开资源核对](evidence/0.2.0/public.txt) · [样片验收](evidence/0.2.0/business-checks.txt) · [本次回归记录](evidence/0.2.0/checks.txt)

@@ -1,0 +1,218 @@
+use super::{
+    desktop::Desktop,
+    field,
+    server::{Fault, SID},
+    sleep,
+};
+use anyhow::{Result, ensure};
+use std::time::Instant;
+
+fn resume(desktop: &Desktop, ep: u32, saved: f64) -> Result<()> {
+    let (id, position, done): (String, f64, bool) = desktop.db()?.query_row(
+        "SELECT episode_id,position,done FROM progress WHERE show_id=? AND idx=?",
+        (SID, ep - 1),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    assert_eq!(id, format!("episode:{SID}:{ep}"));
+    assert!(!done && (position - saved).abs() < 0.5);
+    let mut app = desktop.launch(&["--show", SID, "--continue", "--paused"])?;
+    let first = app.direct(1, ep)?;
+    assert!(first.contains("pause=true") && (field(&first, "pos")? - saved).abs() < 0.5);
+    app.close()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn autoplay_and_resume() -> Result<()> {
+    let desk = Desktop::new(Fault::Restricted)?;
+    let mut app = desk.play("1", &[])?;
+    app.direct(1, 1)?;
+    let worker = app.worker()?;
+    for _ in 0..50 {
+        if desk.server.count("play 2") > 0 {
+            break;
+        }
+        sleep(100);
+    }
+    assert_eq!(desk.server.count("play 2"), 1);
+    assert!(!app.log()?.contains("player eof"));
+    desk.pointer.drag(512, 841, 736)?;
+    app.wait("player eof session=1 ep=1 ")?;
+    app.wait("player tick session=2 ep=2 .*audio=[0-9].*path=Direct")?;
+    app.wait("comments session=2 count=18")?;
+    assert_eq!(app.worker()?, worker);
+    desk.key("space")?;
+    app.wait("session=2 ep=2 .*pause=true .*path=Direct")?;
+    desk.pointer.drag(179, 431, 736)?;
+    let line = app.wait(r"session=2 ep=2 pos=1[0-3]\..*pause=true .*path=Direct")?;
+    app.close()?;
+    let done: bool = desk
+        .db()?
+        .query_row("SELECT done FROM progress WHERE idx=0", [], |r| r.get(0))?;
+    assert!(done);
+    for ep in 1..=3 {
+        assert_eq!(desk.server.count(&format!("play {ep}")), 1);
+    }
+    assert_eq!(desk.server.count("item 3-1"), 0);
+    resume(&desk, 2, field(&line, "pos")?)?;
+    assert!(desk.server.count("item 2-2") > 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn quality_change_and_manual_switch() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &["--paused"])?;
+    app.direct(1, 1)?;
+    let worker = app.worker()?;
+    for ep in 2..=4 {
+        desk.key("n")?;
+        let first = app.direct(ep, ep)?;
+        if ep == 4 && !first.contains("pause=true") {
+            desk.key("space")?;
+        }
+        assert_eq!(app.worker()?, worker);
+    }
+    app.wait("stream source=catalogue session=4 ep=4 .*refreshed=true")?;
+    app.wait("comments session=4 count=18")?;
+    app.wait("session=4 ep=4 .*pause=true .*path=Direct")?;
+    desk.pointer.drag(179, 431, 736)?;
+    let line = app.wait(r"session=4 ep=4 pos=1[0-3]\..*pause=true .*path=Direct")?;
+    desk.pointer.click(660, 768)?;
+    sleep(650);
+    desk.pointer.click(774, 305)?;
+    app.wait("stream source=catalogue session=5 ep=4 .*quality=720")?;
+    let next = app.direct(5, 4)?;
+    let pos = field(&line, "pos")?;
+    ensure!(next.contains("pause=true") && (field(&next, "pos")? - pos).abs() < 0.5);
+    app.close()?;
+    assert_eq!(desk.server.count("play 4"), 3);
+    assert_eq!(desk.server.count("quality 1080"), 1);
+    assert_eq!(desk.server.count("item 4-1"), 0);
+    resume(&desk, 4, pos)
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn autoplay_off() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &["--paused"])?;
+    app.direct(1, 1)?;
+    desk.pointer.click(1016, 764)?;
+    desk.key("space")?;
+    desk.pointer.drag(512, 841, 736)?;
+    app.wait("player eof session=1 ep=1 ")?;
+    sleep(800);
+    assert!(!app.close()?.contains("session=2"));
+    assert_eq!(desk.server.count("play 2"), 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn protected_episode_and_errors() -> Result<()> {
+    let desk = Desktop::new(Fault::Restricted)?;
+    let mut app = desk.play("2", &[])?;
+    app.direct(1, 2)?;
+    desk.pointer.drag(512, 841, 736)?;
+    app.wait("player eof session=1 ep=2 ")?;
+    app.wait("stream unavailable session=2 ep=3 .*许可")?;
+    assert!(!app.close()?.contains("player open session=2"));
+    for (ep, reason) in [("5", "当前来源需要授权"), ("6", "请求过于频繁")] {
+        let mut app = desk.play(ep, &[])?;
+        app.wait(&format!("stream unavailable session=1 ep={ep} .*{reason}"))?;
+        assert!(!app.close()?.contains("player open"));
+    }
+    for ep in [3, 5, 6] {
+        assert_eq!(desk.server.count(&format!("play {ep}")), 1);
+        assert_eq!(desk.server.count(&format!("item {ep}-1")), 0);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn rejected_media() -> Result<()> {
+    let desk = Desktop::new(Fault::MediaDenied)?;
+    let mut app = desk.play("1", &[])?;
+    app.wait("worker error .*片源加载失败")?;
+    sleep(1500);
+    let log = app.close()?;
+    assert_eq!(log.matches("player open ").count(), 1);
+    assert!(!log.contains("path=独立窗口"));
+    assert_eq!(desk.server.count("item 1-1"), 2);
+    assert_eq!(
+        desk.db()?
+            .query_row("SELECT count(*) FROM progress", [], |r| r.get::<_, i64>(0))?,
+        0
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn worker_recovery() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &[])?;
+    app.direct(1, 1)?;
+    let worker = app.worker()?;
+    desk.run("kill", &["-KILL", &worker.to_string()])?;
+    app.wait("session=2 ep=1 .*audio=[0-9].*size=[1-9].*path=独立窗口")?;
+    assert_ne!(worker, app.worker()?);
+    app.close()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway and grim"]
+fn motion_with_comments() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &[])?;
+    app.wait("comments session=1 count=18")?;
+    app.wait(r"session=1 ep=1 pos=[5-7]\..*path=Direct")?;
+    let start = Instant::now();
+    let mut levels = vec![];
+    while start.elapsed().as_secs() < 7 {
+        let x = 150 + 60 * (levels.len() as u32 % 20).abs_diff(10);
+        desk.pointer.motion(x, 410)?;
+        let ppm = desk.run("grim", &["-t", "ppm", "-g", "110,310 700x244", "-"])?;
+        let rgb = ppm.splitn(4, |&b| b == b'\n').nth(3).unwrap();
+        let level = rgb.iter().map(|&n| n as u64).sum::<u64>() as f64 / rgb.len() as f64;
+        levels.push(level);
+    }
+    levels.sort_by(f64::total_cmp);
+    ensure!(
+        levels.len() >= 24 && levels[0] > 30. && levels.last().unwrap() - levels[0] < 15.,
+        "brightness {levels:?}"
+    );
+    app.wait(r"session=1 ep=1 pos=1[2-9]\..*path=Direct")?;
+    app.close()?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn playback_keys() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &[])?;
+    app.direct(1, 1)?;
+    desk.key("f")?;
+    sleep(600);
+    for key in ["Escape", "d", "bracketright", "Up", "m", "i", "i", "space"] {
+        desk.key(key)?;
+    }
+    app.wait("session=1 ep=1 .*pause=true .*path=Direct")?;
+    app.close()?;
+    let settings: String =
+        desk.db()?
+            .query_row("SELECT json FROM prefs WHERE key='settings'", [], |r| {
+                r.get(0)
+            })?;
+    let settings: yingke_core::Settings = serde_json::from_str(&settings)?;
+    assert!(settings.muted && !settings.comments);
+    assert_eq!(settings.volume, 60.);
+    assert_eq!(settings.speed, 1.25);
+    Ok(())
+}

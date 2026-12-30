@@ -32,3 +32,20 @@ url.workspace = true
 [[bin]]
 name = "yingke"
 path = "src/main.rs"
+
+[[test]]
+name = "playback"
+path = "tests/playback/main.rs"
+required-features = ["test-fixture"]
+
+[dev-dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+regex = "1"
+rusqlite.workspace = true
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio-rustls = "0.26"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }

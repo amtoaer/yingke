@@ -79,6 +79,6 @@ cargo build --locked --release --workspace --bins
 
 </details>
 
-[测试指南](docs/TESTING.md) · [验证记录](docs/REPORT.md) · [离线手册](docs/REPORT.html)
+[测试指南](docs/TESTING.md) · [验证记录](docs/REPORT.md)
 
 本项目采用 GPL-3.0-only 许可，详见[依赖与许可声明](licenses/README.md)。

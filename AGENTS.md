@@ -53,8 +53,8 @@
 ## Proportional testing
 
 - Test meaningful outcomes and regressions. Skip mechanical accessors, forwarding, and cases already covered at a higher level. Keep previous bug coverage when consolidating tests.
-- Place unit tests beside the behavior. Use [desktop state tests](crates/desktop/src/state.rs) for navigation and [the local fixture](tests/contract.py) for interactions across the UI, service, store, and player.
-- Prioritize stale results, source selection, seek and resume, duplicate end events, episode gaps, and worker failure. Keep automated playback silent and live network checks explicit. Distinguish fixture results from real catalogue and playback evidence.
+- Place unit tests beside the behavior. Use [desktop state tests](crates/desktop/src/state.rs) for navigation and [the local fixture](crates/desktop/tests/playback/server.rs) for interactions across the UI, service, store, and player.
+- Prioritize stale results, source selection, seek and resume, duplicate end events, episode gaps, and worker failure. Keep automated playback silent and on loopback. Never use the live catalogue in tests.
 
 ## Verification
 
