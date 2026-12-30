@@ -6,7 +6,7 @@ use std::{collections::HashSet, time::Duration};
 use yingke_core::{Episode, Media, Person, Show};
 
 use super::{AppSource, CatalogCursor, gzip_json, nonempty, text};
-use crate::service::{Feed, People};
+use crate::service::Feed;
 use crate::sign::{
     SearchCursor, SignedRequest, now_ms, sign_playback_v5, signed_metadata, signed_search,
 };
@@ -237,8 +237,7 @@ impl AppSource {
         })
     }
 
-    pub(super) async fn page_stars(&self, people: People, page: u32) -> Result<Page> {
-        let key = (people.name().to_string(), page);
+    pub(super) async fn page_stars(&self, page: u32) -> Result<Page> {
         let cursor = if page == 1 {
             CatalogCursor::default()
         } else {
@@ -246,7 +245,7 @@ impl AppSource {
                 .stars
                 .lock()
                 .await
-                .get(&key)
+                .get(&page)
                 .cloned()
                 .ok_or_else(|| Error::App("App 分页游标已失效，请重新加载第 1 页".into()))?
         };
@@ -294,16 +293,6 @@ impl AppSource {
             if id.is_empty() || name.is_empty() {
                 continue;
             }
-            let intro = clean_title(&text(&item["intro"]));
-            let gender = infer_gender(&intro);
-            let keep = match people {
-                People::All => true,
-                People::Men => gender == "male",
-                People::Women => gender == "female",
-            };
-            if !keep {
-                continue;
-            }
             let rank = (page - 1) * 20 + index as u32 + 1;
             let change = &item["rank_change_data"];
             let arrow = match change["rank_change_type"].as_i64() {
@@ -325,7 +314,7 @@ impl AppSource {
         let session_id = text(&payload["data"]["session_id"]);
         if more {
             self.inner.stars.lock().await.insert(
-                (people.name().to_string(), page + 1),
+                page + 1,
                 CatalogCursor {
                     offset: next_offset,
                     session_id,
@@ -803,24 +792,6 @@ fn cards<'a>(rows: impl IntoIterator<Item = &'a Value>, content_types: &[i64]) -
         });
     }
     out
-}
-
-fn infer_gender(intro: &str) -> &'static str {
-    if intro.contains("女演员")
-        || intro.contains("女艺人")
-        || intro.contains("女歌手")
-        || intro.contains("女模")
-    {
-        return "female";
-    }
-    if intro.contains("男演员")
-        || intro.contains("男艺人")
-        || intro.contains("男歌手")
-        || intro.contains("男模")
-    {
-        return "male";
-    }
-    "all"
 }
 
 #[cfg(test)]

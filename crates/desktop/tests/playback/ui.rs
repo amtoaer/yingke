@@ -48,7 +48,7 @@ fn catalogue() -> Result<()> {
     let mut app = desk.launch(&["--stars"])?;
     app.wait("source=Catalogue entries=0 actors=6")?;
     sleep(1900);
-    desk.pointer.click(310, 302)?;
+    desk.pointer.click(310, 175)?;
     app.wait("source=Catalogue entries=4 actors=2")?;
     app.close()?;
     assert_eq!(desk.server.count("play"), 0);

@@ -5,7 +5,7 @@ use crate::icons::{
 };
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text_input, tok::TextStyle};
 use yingke_core::ThemeMode;
-use yingke_hongguo::{Category, Chart, People};
+use yingke_hongguo::{Category, Chart};
 
 fn mini(s: &S, t: T, id: &str, w: f32, k: &str) -> El {
     let Some(item) = s.lib.shows.get(id) else {
@@ -137,7 +137,7 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
         .child(mk(
             "剧星榜",
             &STARS,
-            R::Stars(People::All, 1),
+            R::Stars(1),
             matches!(s.route, R::Stars(..) | R::Actor(..)),
         ))
         .child(el().h(if small { 5. } else { 12. }));

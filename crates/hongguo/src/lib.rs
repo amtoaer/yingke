@@ -16,7 +16,7 @@ pub use proxy::MediaProxy;
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub use service::{CommentPage, DramaSource, Feed, People, Service};
+pub use service::{CommentPage, DramaSource, Feed, Service};
 pub use sticker::comment_stickers;
 #[cfg(feature = "test-fixture")]
 #[path = "../tests/fixture/mod.rs"]
@@ -143,7 +143,7 @@ pub enum Query {
     Category(Category, String, u32),
     Detail(String),
     Actor(String, u32),
-    Stars(People, u32),
+    Stars(u32),
     Search(String, u32),
 }
 pub fn valid_id(s: &str) -> bool {

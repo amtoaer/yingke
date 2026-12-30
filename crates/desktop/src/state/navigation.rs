@@ -2,7 +2,7 @@ use super::State;
 use rune::TextEdit;
 use std::{collections::HashSet, rc::Rc};
 use yingke_core::Show;
-use yingke_hongguo::{Category, Chart, Page, People, Query};
+use yingke_hongguo::{Category, Chart, Page, Query};
 use yingke_store::Write;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
@@ -11,7 +11,7 @@ pub enum Route {
     Home,
     Library(Category, String, u32),
     Charts(Chart, u32),
-    Stars(People, u32),
+    Stars(u32),
     Actor(String, u32),
     Search(String, u32),
     Detail(String),
@@ -29,7 +29,7 @@ impl Route {
             Self::Library(c, g, p) => Some(Query::Category(*c, g.clone(), *p)),
             Self::Charts(c, p) => Some(Query::Rank(*c, *p)),
             Self::Actor(id, p) => Some(Query::Actor(id.clone(), *p)),
-            Self::Stars(g, p) => Some(Query::Stars(*g, *p)),
+            Self::Stars(p) => Some(Query::Stars(*p)),
             Self::Search(s, p) if !s.is_empty() => Some(Query::Search(s.clone(), *p)),
             Self::Detail(id) => Some(Query::Detail(id.clone())),
             _ => None,
@@ -41,7 +41,7 @@ impl Route {
             | Self::Charts(_, p)
             | Self::Search(_, p)
             | Self::Actor(_, p)
-            | Self::Stars(_, p) => *p,
+            | Self::Stars(p) => *p,
             _ => 1,
         }
     }
@@ -50,7 +50,7 @@ impl Route {
             Self::Library(c, g, _) => Self::Library(*c, g.clone(), p),
             Self::Charts(c, _) => Self::Charts(*c, p),
             Self::Actor(id, _) => Self::Actor(id.clone(), p),
-            Self::Stars(g, _) => Self::Stars(*g, p),
+            Self::Stars(_) => Self::Stars(p),
             Self::Search(q, _) => Self::Search(q.clone(), p),
             _ => self.clone(),
         }

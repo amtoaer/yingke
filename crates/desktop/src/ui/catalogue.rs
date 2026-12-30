@@ -12,7 +12,7 @@ use crate::{
 use rune::{El, col, el, icon, row};
 use std::{borrow::Borrow, collections::HashSet};
 use yingke_core::{Person, Show, timestamp};
-use yingke_hongguo::{Category, Chart, People};
+use yingke_hongguo::{Category, Chart};
 
 fn meta(s: &Show) -> String {
     if !s.tags.is_empty() {
@@ -353,23 +353,12 @@ fn actors(s: &S, t: T, l: &Layout, people: &[impl Borrow<Person>]) -> El {
     }
     out
 }
-fn stars(s: &S, t: T, l: &Layout, filter: People) -> El {
+fn stars(s: &S, t: T, l: &Layout) -> El {
     let mut out = col().w(l.w).gap(22.);
-    let mut tabs = row().gap(8.);
-    for (i, g) in People::ALL.into_iter().enumerate() {
-        tabs = tabs.child(chip(
-            t,
-            format!("people-{i}"),
-            g.name(),
-            g == filter,
-            move |s, _| s.go(R::Stars(g, 1)),
-        ))
-    }
-    out = out.child(tabs);
     if !s.page.actors.is_empty() {
         out = out.child(actors(s, t, l, &s.page.actors));
     } else if !s.loading && s.error.is_none() {
-        out = out.child(empty(s, t, l, "暂无上榜演员", "可以切换筛选条件"));
+        out = out.child(empty(s, t, l, "暂无上榜演员", "请稍后重试"));
     }
     out.child(pagination(s, t))
 }
@@ -591,7 +580,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     b.child(match &s.route {
         R::Home => home::view(s, t, l),
         R::Charts(c, _) => charts(s, t, l, *c),
-        R::Stars(filter, _) => stars(s, t, l, *filter),
+        R::Stars(_) => stars(s, t, l),
         R::History => history(s, t, l),
         R::Detail(id) => detail::view(s, t, l, id),
         R::Settings | R::Keys => preferences::page(s, t, l),

@@ -4,23 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use yingke_core::{Comment, Episode, Media};
 
-#[derive(Clone, Copy, Debug, Default, Hash, Eq, PartialEq, Serialize, Deserialize)]
-pub enum People {
-    #[default]
-    All,
-    Men,
-    Women,
-}
-impl People {
-    pub const ALL: [Self; 3] = [Self::All, Self::Men, Self::Women];
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::All => "全部",
-            Self::Men => "男演员",
-            Self::Women => "女演员",
-        }
-    }
-}
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Feed {
     #[default]
@@ -60,7 +43,7 @@ impl DramaSource for Provider {
     }
     async fn page(&self, q: &Query) -> Result<Page> {
         match q {
-            Query::Stars(People::All, 1) => {
+            Query::Stars(1) => {
                 let rank = self.fetch(&Query::Rank(Chart::Real, 1)).await?;
                 let mut view = Page {
                     note: "官网按真人剧热度展示主演，未提供演员名次".into(),

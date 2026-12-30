@@ -35,7 +35,7 @@ struct Inner {
     rotation: Mutex<u64>,
     catalogs: Mutex<HashMap<(String, String, u32), CatalogCursor>>,
     searches: Mutex<HashMap<(String, u32), SearchCursor>>,
-    stars: Mutex<HashMap<(String, u32), CatalogCursor>>,
+    stars: Mutex<HashMap<u32, CatalogCursor>>,
 }
 
 impl AppSource {
@@ -199,7 +199,7 @@ impl DramaSource for AppSource {
             }
             Query::Detail(id) => self.detail(id).await,
             Query::Actor(id, page) => self.page_actor(id, *page).await,
-            Query::Stars(people, page) => self.page_stars(*people, *page).await,
+            Query::Stars(page) => self.page_stars(*page).await,
             Query::Search(term, page) => self.page_search(term.trim(), *page).await,
         }
     }

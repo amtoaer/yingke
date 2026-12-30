@@ -1,6 +1,6 @@
 use super::Route;
 use yingke_core::ipc::Decoder;
-use yingke_hongguo::{Category, People};
+use yingke_hongguo::Category;
 
 #[derive(Clone, Copy)]
 pub(super) enum Watch {
@@ -32,7 +32,7 @@ impl Options {
         };
         while let Some(arg) = args.next() {
             match arg.to_str() {
-                Some("--stars") => o.page = Route::Stars(People::All, 1),
+                Some("--stars") => o.page = Route::Stars(1),
                 Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
                 Some("--actor") => {
                     if let Some(id) = args
