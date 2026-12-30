@@ -21,7 +21,7 @@ const DISK: u64 = 256 * 1024 * 1024;
 
 type Reply = Result<Page, String>;
 enum Request {
-    Page(u64, Query, CancellationToken),
+    Page(u64, Query, Option<Feed>, CancellationToken),
     Resolve(u64, String, Episode, u32, CancellationToken),
     Comments(u64, String, String, CancellationToken),
     Art(String, CancellationToken),
@@ -49,7 +49,10 @@ async fn catalogue_search(
     online: bool,
     reason: &str,
 ) -> Reply {
-    let mut collected = Page::default();
+    let mut collected = Page {
+        source: Feed::Cached,
+        ..Page::default()
+    };
     let mut found = std::collections::HashSet::new();
     let mut sources = 0;
     for query in [
@@ -85,8 +88,12 @@ async fn catalogue_search(
     collected.note = format!("{reason}。仅在 {sources} 个公开列表和已浏览剧目中匹配。");
     Ok(collected)
 }
-async fn fetch(provider: &Service, q: Query, cache: &DiskCache) -> Reply {
-    match provider.page(&q).await {
+async fn fetch(provider: &Service, q: Query, source: Option<Feed>, cache: &DiskCache) -> Reply {
+    let result = match source {
+        Some(source) => provider.next_page(&q, source).await,
+        None => provider.page(&q).await,
+    };
+    match result {
         Ok(p) => {
             cache.save_page(&q, &p).await;
             Ok(p)
@@ -191,12 +198,12 @@ impl NetworkWorker {
         let provider = self.provider.as_ref();
         let disk = &self.disk;
         match request {
-            Request::Page(id, query, token) => {
+            Request::Page(id, query, source, token) => {
                 let Some(provider) = provider else {
                     return Some(Update::page(id, Err("无法初始化红果服务".into())));
                 };
                 let details = matches!(query, Query::Detail(_));
-                let page = cancellable(&token, fetch(provider, query, disk)).await?;
+                let page = cancellable(&token, fetch(provider, query, source, disk)).await?;
                 if details
                     && let Ok(view) = &page
                     && let Some(other) = yingke_hongguo::candidate(view)
@@ -205,7 +212,7 @@ impl NetworkWorker {
                     if !self.publish(Update::page(id, page)) {
                         return None;
                     }
-                    let other = cancellable(&token, fetch(provider, follow, disk)).await?;
+                    let other = cancellable(&token, fetch(provider, follow, None, disk)).await?;
                     let related = other.ok()?.items.into_iter().next()?;
                     return Some(Update::Sibling(id, Box::new(related)));
                 }
@@ -285,10 +292,10 @@ impl Network {
         self.cancel = CancellationToken::new();
         self.fetching.clear();
     }
-    pub fn page(&mut self, id: u64, q: Query) {
+    pub fn page(&mut self, id: u64, q: Query, source: Option<Feed>) {
         let _ = self
             .tx
-            .send(Request::Page(id, q, self.cancel.child_token()));
+            .send(Request::Page(id, q, source, self.cancel.child_token()));
     }
     pub fn resolve(
         &self,

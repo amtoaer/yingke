@@ -32,15 +32,15 @@ impl Options {
         };
         while let Some(arg) = args.next() {
             match arg.to_str() {
-                Some("--stars") => o.page = Route::Stars(1),
-                Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
+                Some("--stars") => o.page = Route::Stars,
+                Some("--catalog") => o.page = Route::Library(Category::Real, String::new()),
                 Some("--actor") => {
                     if let Some(id) = args
                         .next()
                         .and_then(|v| v.into_string().ok())
                         .filter(|s| yingke_hongguo::valid_id(s))
                     {
-                        o.page = Route::Actor(id, 1);
+                        o.page = Route::Actor(id);
                     }
                 }
                 Some("--null-audio") => o.silent = true,
@@ -65,7 +65,7 @@ impl Options {
                         if let Some(id) = yingke_hongguo::series_input(&q) {
                             o.page = Route::Detail(id);
                         } else if !q.contains("://") && !q.trim_start().starts_with('/') {
-                            o.page = Route::Search(q.trim().chars().take(80).collect(), 1)
+                            o.page = Route::Search(q.trim().chars().take(80).collect())
                         }
                     }
                 }

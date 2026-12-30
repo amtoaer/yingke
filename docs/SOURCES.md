@@ -7,8 +7,8 @@
 | 功能 | 本机观察 | 映刻行为 |
 | --- | --- | --- |
 | [发现](https://hongguoduanju.com/) | 27 条，4 个轮播，封面和横图可读 | 只为进入视区的内容加载图片 |
-| [分类](https://hongguoduanju.com/category/real-drama) | 首次 24 条、25 个选项 | 题材按响应生成，支持翻页 |
-| 榜单 | 热播、新剧、高分、热搜、真人、漫剧、AI 七个榜单首屏各 20 条 | 网站各榜保持独立，支持分页 |
+| [分类](https://hongguoduanju.com/category/real-drama) | 首次 24 条、25 个选项 | 题材按响应生成，滚动时自动加载 |
+| 榜单 | 热播、新剧、高分、热搜、真人、漫剧、AI 七个榜单首屏各 20 条 | 网站各榜保持独立，滚动时自动加载 |
 | 关键词搜索 | 本次全站请求返回 HTTP 444 | 标明当前可搜索的公开列表和已浏览剧目范围。精确剧 ID、官网详情和播放链接可直达详情 |
 | [演员作品](https://hongguoduanju.com/character/7410703442743678232) | 王道铁作品页 47 条 | 当时从热播剧主演中整理。现版剧星榜按服务返回的排名展示 |
 | [家里家外](https://hongguoduanju.com/detail?series_id=7481108346636864536) | 共 79 集，20 名演职人员，页面列 3 个入口 | 只展示已有分集，另核对同组剧目 |
@@ -47,7 +47,7 @@
 | 功能 | 入口 |
 | --- | --- |
 | 目录请求和缓存 | `crates/desktop/src/net.rs` 中的 `NetworkWorker`、`fetch` 和 `net/cache.rs` 中的 `DiskCache` |
-| 官网与 App 的请求顺序、错误处理 | `crates/hongguo/src/service.rs` 中的 `Service::page` 和 `permit_fallback` |
+| 官网与 App 的请求顺序、搜索分页、错误处理 | `crates/hongguo/src/service.rs` 中的 `Service::page`、`Service::next_page` 和 `permit_fallback` |
 | 官网页面与公开播放入口 | `crates/hongguo/src/lib.rs` 中的 `Provider::fetch` 和 `play.rs` 中的 `Provider::watch` |
 | App 搜索、分类、榜单与演员 | `crates/hongguo/src/app/catalogue.rs` 中的 `page_search`、`page_catalog`、`page_rank`、`page_stars` 和 `page_actor` |
 | App 分集、播放与弹幕 | `app/catalogue.rs` 中的 `detail`、`app/playback.rs` 中的 `resolve_stream` 和 `app/comments.rs` 中的 `comments_impl` |
@@ -61,12 +61,14 @@
 | 场景 | 原项目 | 映刻默认行为 |
 | --- | --- | --- |
 | 打开首页 | App 热播总榜 | 保留官网发现页、轮播和推荐 |
-| 手动搜索 | 官网优先，失败后尝试 App。成功的空结果保留为空 | 优先级相同，只有允许回退的错误才尝试 App。搜索不可用时可标明范围做局部匹配 |
+| 手动搜索 | 官网优先，失败后尝试 App。成功的空结果保留为空 | 首次请求官网，只有允许回退的错误才尝试 App。续载沿用同一来源。搜索不可用时可标明范围做局部匹配 |
 | 热播总榜 | App 总榜失败后按常规搜索顺序搜「热播」 | 保留 App 总榜，再在 App 内搜「热播」的策略 |
 | 真人、漫剧、AI 剧分类及热榜 | App | App。映刻另保留官网新剧、高分和热搜榜 |
 | 剧星榜、演员和作品 | App | App |
 | 详情和分集 | 通常先查官网有效分集编号，再试 openhongguo 和 App 详情 | 先看官网实际列出的集号是否从 1 连续到总集数。缺集时自动查询同一剧 ID 的 App 目录。没有 openhongguo 中间层 |
 | 选集和播放 | 以分集编号按需取流 | 详情页只展示一份分集表。选集时获取本集资源。自动连播只提前请求相邻的下一集。访问被拒或限流时停止请求 |
+
+搜索、分类、排行榜、剧星榜和演员作品沿用各自的分页接口。客户端在距列表末尾约一屏时请求下一批，按剧 ID 或演员 ID 去重。空批次或全重复的批次会停止续载。请求失败时保留已有内容，可在底部重试。
 
 映刻按同一剧 ID 补齐演员、简介和推荐。两份目录都不完整时，采用条目更多的那一份，同样多时采用 App 目录。不会按标题拼接两部剧，也不会用总集数生成未知分集。普通网络错误时仍可显示已收到的入口。仅有部分分集时，详情页显示已加载数量和「重新加载」，下次打开会自动重新查询。详情页与播放器侧栏都按已加载的分集数量显示选集。24 集以内全部平铺，超过 24 集时每 24 集一组，切换分组无需重新请求目录。
 

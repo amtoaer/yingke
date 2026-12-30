@@ -580,7 +580,7 @@ fn show(v: &Value) -> Option<Show> {
 }
 fn parse(q: &Query, bytes: &[u8]) -> Result<Page> {
     let mut page = Page::default();
-    if let Query::Search(key, _) = q {
+    if let Query::Search(key, number) = q {
         let v: Value = serde_json::from_slice(bytes).map_err(|_| Error::Shape)?;
         let raw = v["searchList"].as_array().ok_or(Error::Shape)?;
         page.items = raw
@@ -592,7 +592,7 @@ fn parse(q: &Query, bytes: &[u8]) -> Result<Page> {
         }
         page.items
             .retain(|s| s.matches(key) || s.intro.contains(key));
-        page.more = v["hasMore"] == true && !page.items.is_empty();
+        page.more = *number < 50 && v["hasMore"] == true && !page.items.is_empty();
         return Ok(page);
     }
     let root = router(bytes)?;

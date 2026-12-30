@@ -150,7 +150,7 @@ fn image(s: &S, t: T, k: &str, url: &str, w: f32, h: f32, r: f32) -> El {
     }
     let url = url.to_owned();
     // A refresh cancels old image work even when grid indices stay the same.
-    part.key(format!("{k}-{}", s.generation))
+    part.key(format!("{k}-{}", s.view_id))
         .on_visible(move |s: &mut S, yes, _| {
             if let Some(net) = &mut s.net {
                 net.image(&url, yes)
@@ -242,7 +242,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         };
         let body = catalogue::body(s, t, &l);
         let scroll = col()
-            .key(format!("body{}", s.generation))
+            .key(format!("body{}", s.view_id))
             .size(avail, h - top)
             .scroll(ScrollSpec::default())
             .child(
@@ -253,6 +253,22 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
                     .pb(36.)
                     .child(body),
             );
+        let scroll = if s.route.is_list() {
+            let view = s.view_id;
+            scroll.on_scroll_offset_state(move |s: &mut S, pos, tx| {
+                tx.live_only();
+                if s.view_id != view {
+                    return;
+                }
+                if let Some(y) = s.restore_y.take() {
+                    tx.scroll_to_instant(format!("body{view}"), 0., y);
+                } else {
+                    s.scroll_y = pos.offset[1];
+                }
+            })
+        } else {
+            scroll
+        };
         layout = layout.child(
             col()
                 .size(avail, h)

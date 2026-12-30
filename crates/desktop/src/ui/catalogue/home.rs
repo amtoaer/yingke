@@ -177,7 +177,7 @@ pub(super) fn view(s: &S, t: T, l: &Layout) -> El {
         head = head.child(btn(t, "batch", &LOOP, "换一批", |s, _| s.batch += 1))
     }
     head = head.child(chip(t, "all", "查看全部  〉", false, |s, _| {
-        s.go(R::Charts(Chart::Hot, 1))
+        s.go(R::Charts(Chart::Hot))
     }));
     let list = group
         .iter()
@@ -226,7 +226,7 @@ pub(super) fn view(s: &S, t: T, l: &Layout) -> El {
                 t,
                 format!("chart-{n}"),
                 title,
-                move |s, _| s.go(R::Charts(chart, 1)),
+                move |s, _| s.go(R::Charts(chart)),
             ));
         for (i, id) in list.iter().take(4).enumerate() {
             if let Some(x) = s.lib.shows.get(id) {

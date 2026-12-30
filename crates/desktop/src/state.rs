@@ -6,16 +6,18 @@ use crate::{
     playback::Player,
     tray::SystemTray,
 };
-pub use navigation::Route;
+use lru::LruCache;
+use navigation::{CachedPage, ListItem};
+pub use navigation::{Route, Tail};
 use options::{Options, Watch};
 use rune::{AppHandle, TextEdit, Tx, Waker, WindowHandle};
 use std::{
-    collections::HashMap,
+    num::NonZeroUsize,
     path::PathBuf,
     rc::Rc,
     time::{Duration, Instant},
 };
-use yingke_core::{Settings, Show, ThemeMode};
+use yingke_core::{Person, Settings, Show, ThemeMode};
 use yingke_hongguo::Page;
 use yingke_store::{Library, Store, Write};
 
@@ -32,7 +34,14 @@ pub struct State {
     pub back: Vec<Route>,
     pub forward: Vec<Route>,
     pub page: Rc<Page>,
-    pages: HashMap<Route, Rc<Page>>,
+    pages: LruCache<Route, CachedPage>,
+    search_people: Vec<Person>,
+    rows: Vec<ListItem>,
+    number: u32,
+    pub tail: Tail,
+    pub view_id: u64,
+    pub scroll_y: f32,
+    pub restore_y: Option<f32>,
     pub generation: u64,
     pub loading: bool,
     pub error: Option<String>,
@@ -81,7 +90,7 @@ impl State {
         tray: Option<SystemTray>,
     ) -> Self {
         let route = std::mem::take(&mut options.page);
-        let search = TextEdit::new(if let Route::Search(q, _) = &route {
+        let search = TextEdit::new(if let Route::Search(q) = &route {
             q.as_str()
         } else {
             ""
@@ -98,7 +107,14 @@ impl State {
             back: vec![],
             forward: vec![],
             page: Rc::default(),
-            pages: HashMap::new(),
+            pages: LruCache::new(NonZeroUsize::new(28).unwrap()),
+            search_people: Vec::new(),
+            rows: Vec::new(),
+            number: 1,
+            tail: Tail::Idle,
+            view_id: 0,
+            scroll_y: 0.,
+            restore_y: None,
             generation: 0,
             loading: false,
             error: None,
@@ -177,7 +193,12 @@ impl State {
                         if self.options.metrics {
                             eprintln!("catalogue error {e}")
                         }
-                        self.error = Some(e);
+                        if matches!(self.tail, Tail::Loading) {
+                            self.tail = Tail::Failed(e);
+                        } else {
+                            self.error = Some(e);
+                            self.update_rows();
+                        }
                     }
                 }
             }
@@ -203,6 +224,7 @@ impl State {
     }
     pub fn forget(&mut self, id: Option<String>) {
         self.lib.forget(id.as_deref());
+        self.update_rows();
         self.delete_all = false;
         let _ = self.store.submit(Write::Forget(id));
     }
@@ -216,6 +238,9 @@ impl State {
             return;
         }
         self.lib.toggle(id);
+        if self.route == Route::Saved {
+            self.update_rows();
+        }
         let _ = self
             .store
             .submit(Write::Favorites(self.lib.favorites.clone()));
@@ -520,7 +545,7 @@ mod tests {
             };
             s.go(route.clone());
             assert!(s.apply_update(Update::page(s.generation, Ok(page(3)))));
-            assert!(!s.pages.contains_key(&route));
+            assert!(!s.pages.contains(&route));
             s.go(Route::Home);
             s.go(route.clone());
             assert!(s.page.items.is_empty());
@@ -610,7 +635,7 @@ mod tests {
             s.submit_search("  暮色列车  ");
             let results = s.route.clone();
             let generation = s.generation;
-            assert_eq!(results, Route::Search("暮色列车".into(), 1));
+            assert_eq!(results, Route::Search("暮色列车".into()));
             assert_eq!(s.back, [Route::Home]);
             for draft in ["暮色", "晚风", ""] {
                 s.search = TextEdit::new(draft);
@@ -645,26 +670,210 @@ mod tests {
             assert_eq!(s.lib.recent, ["暮色"]);
         });
     }
+    fn results(ids: std::ops::Range<u32>, more: bool) -> Page {
+        Page {
+            items: ids
+                .map(|id| Show {
+                    id: id.to_string(),
+                    title: format!("剧目{id}"),
+                    total: id,
+                    ..Default::default()
+                })
+                .collect(),
+            more,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn out_of_order_and_pagination() {
+        use yingke_hongguo::Query;
         harness("search", |s| {
-            s.go(Route::Search("春".into(), 1));
+            s.submit_search("春");
+            s.install_page(results(1..14, true));
+            assert_eq!(s.begin_more(), Some(Query::Search("春".into(), 2)));
             let stale = s.generation;
-            s.go(Route::Search("春天".into(), 1));
-            s.go(s.route.numbered(2));
+            s.submit_search("春天");
+            s.install_page(results(20..33, true));
+            let view = s.view_id;
+            assert_eq!(s.begin_more(), Some(Query::Search("春天".into(), 2)));
+            assert!(s.begin_more().is_none());
             let fresh = s.generation;
-            let result = Page {
-                note: "第二页".into(),
-                ..Default::default()
-            };
-            assert!(s.apply_update(Update::page(fresh, Ok(result))));
             assert!(!s.apply_update(Update::page(stale, Err("过期".into()))));
             assert!(!s.apply_update(Update::page(fresh - 1, Ok(Page::default()))));
-            assert_eq!(s.route.page(), 2);
-            assert!(s.error.is_none());
-            assert_eq!(s.page.note, "第二页");
+            assert!(s.apply_update(Update::page(fresh, Ok(results(31..46, true)))));
+            assert_eq!(s.page.items, results(20..46, true).items);
+            assert_eq!(s.view_id, view);
+            assert_eq!(s.back, [Route::Home]);
+            assert_eq!(s.begin_more(), Some(Query::Search("春天".into(), 3)));
+            s.install_page(results(20..22, true));
+            assert!(!s.page.more);
+            assert_eq!(s.list_len(), 26);
+            assert!(s.begin_more().is_none());
+            s.reload(true);
+            s.install_page(results(5..8, true));
+            assert_eq!(s.list_len(), 3);
+            assert_eq!(s.begin_more(), Some(Query::Search("春天".into(), 2)));
         })
     }
+
+    #[test]
+    fn failed_append_retries_the_same_batch_and_empty_results_keep_the_list() {
+        harness("retry-append", |s| {
+            s.submit_search("春天");
+            s.install_page(results(1..17, true));
+            let request = s.begin_more().unwrap();
+            let failed = s.generation;
+            assert!(s.apply_update(Update::page(failed, Err("超时".into()))));
+            assert!(matches!(&s.tail, Tail::Failed(error) if error == "超时"));
+            assert!(s.error.is_none());
+            assert_eq!(s.list_len(), 16);
+            assert_eq!(s.begin_more(), Some(request));
+            assert!(!s.apply_update(Update::page(failed, Ok(results(17..22, false)))));
+            s.install_page(Page::default());
+            assert_eq!(s.list_len(), 16);
+            assert!(!s.page.more);
+        });
+    }
+
+    #[test]
+    fn stars_append_people_but_actor_pages_append_only_works() {
+        use yingke_core::Person;
+        harness("actors", |s| {
+            let actors = |ids: &[&str]| {
+                ids.iter()
+                    .map(|id| Person {
+                        id: id.to_string(),
+                        ..Default::default()
+                    })
+                    .collect()
+            };
+            s.go(Route::Stars);
+            s.install_page(Page {
+                actors: actors(&["1", "2"]),
+                more: true,
+                ..Default::default()
+            });
+            s.begin_more().unwrap();
+            s.install_page(Page {
+                actors: actors(&["2", "3"]),
+                ..Default::default()
+            });
+            assert_eq!(s.page.actors, actors(&["1", "2", "3"]));
+            s.go(Route::Actor("2".into()));
+            s.install_page(Page {
+                actors: actors(&["1"]),
+                actor_total: Some(5),
+                ..results(0..2, true)
+            });
+            s.begin_more().unwrap();
+            s.install_page(Page {
+                actors: actors(&["3"]),
+                ..results(2..5, false)
+            });
+            assert_eq!(s.page.actors, actors(&["1"]));
+            assert_eq!(s.page.actor_total, Some(5));
+            assert_eq!(s.list_len(), 5);
+            s.previous();
+            assert_eq!(s.page.actors.len(), 3);
+        });
+    }
+
+    #[test]
+    fn virtual_gallery_restores_the_sorted_list_after_a_detail_visit() {
+        use rune::{Env, Runtime};
+        use yingke_hongguo::Category;
+        let (_dir, mut s) = test_state("gallery");
+        s.go(Route::Library(Category::Real, String::new()));
+        s.install_page(results(1..81, true));
+        s.begin_more().unwrap();
+        s.install_page(results(81..161, false));
+        s.sort = true;
+        s.update_rows();
+        let mut rt = Runtime::new(s, crate::ui::view, (1280., 800.), Env::new(false, 1.));
+        rt.frame(0.);
+        assert_eq!(rt.state.list_item(0).id, "160");
+        assert!(rt.find("160").is_some());
+        assert!(rt.find("1").is_none());
+        rt.update(|s, tx| tx.scroll_to_instant(format!("body{}", s.view_id), 0., 1130.));
+        rt.frame(0.);
+        rt.frame(0.1);
+        let y = rt.state.scroll_y;
+        assert!(y > 1000., "offset {y}");
+        rt.update(|s, _| s.go(Route::Detail("135".into())));
+        rt.frame(0.);
+        rt.update(|s, _| s.previous());
+        rt.frame(0.);
+        rt.frame(0.1);
+        assert_eq!(rt.state.list_len(), 160);
+        assert_eq!(rt.state.list_item(0).id, "160");
+        assert!(
+            (rt.state.scroll_y - y).abs() < 2.,
+            "expected {y}, got {}",
+            rt.state.scroll_y
+        );
+    }
+    #[test]
+    fn returning_to_rankings_resumes_after_the_last_batch_when_cache_is_full() {
+        use yingke_hongguo::{Chart, Query};
+        harness("rankings", |s| {
+            for n in 0..27 {
+                s.go(Route::Search(n.to_string()));
+                s.install_page(Page::default());
+            }
+            s.go(Route::Charts(Chart::Real));
+            s.install_page(results(1..21, true));
+            s.begin_more().unwrap();
+            s.install_page(results(20..40, true));
+            s.scroll_y = 500.;
+            s.go(Route::Actor("1".into()));
+            s.install_page(Page::default());
+            s.previous();
+            assert_eq!(s.restore_y, Some(500.));
+            assert_eq!(s.page.items, results(1..40, true).items);
+            assert_eq!(s.begin_more(), Some(Query::Rank(Chart::Real, 3)));
+        });
+    }
+
+    #[test]
+    fn local_lists_follow_history_deletion_and_favorite_changes() {
+        use rune::{Env, Runtime};
+        use yingke_core::Progress;
+        let (_dir, mut s) = test_state("local-lists");
+        for show in results(1..101, false).items {
+            s.lib.history.insert(
+                show.id.clone(),
+                Progress {
+                    updated: show.total.into(),
+                    ..Default::default()
+                },
+            );
+            s.lib.favorites.push(show.id.clone());
+            s.lib.shows.insert(show.id.clone(), show);
+        }
+        s.go(Route::History);
+        let mut rt = Runtime::new(s, crate::ui::view, (880., 660.), Env::new(false, 1.));
+        rt.frame(0.);
+        assert_eq!(rt.state.list_item(0).id, "100");
+        assert!(rt.find("1").is_none());
+        let (x, y) = rt.find("forget0").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+        assert_eq!(rt.state.list_item(0).id, "99");
+        rt.update(|s, _| s.go(Route::Saved));
+        rt.frame(0.);
+        assert_eq!(rt.state.list_len(), 100);
+        assert!(rt.find("1").is_some());
+        assert!(rt.find("100").is_none());
+        rt.update(|s, _| s.toggle("1"));
+        rt.frame(0.);
+        assert_eq!(rt.state.list_item(0).id, "2");
+        rt.update(|s, _| s.previous());
+        rt.frame(0.);
+        assert_eq!(rt.state.list_len(), 99);
+    }
+
     #[test]
     fn late_stream_and_comment_results_are_discarded() {
         harness("late", |s| {
@@ -701,7 +910,7 @@ mod tests {
     #[test]
     fn empty_search_stays_empty_until_browsed_titles_are_included() {
         harness("empty-search", |s| {
-            s.route = Route::Search("暮色".into(), 1);
+            s.route = Route::Search("暮色".into());
             s.lib.shows.insert(
                 "9000001".into(),
                 Show {
@@ -710,9 +919,14 @@ mod tests {
                     ..Default::default()
                 },
             );
-            assert!(s.list().is_empty());
-            Rc::make_mut(&mut s.page).note = "当前只检索公开目录和已浏览剧目".into();
-            assert_eq!(s.list().len(), 1);
+            s.install_page(Page::default());
+            assert_eq!(s.list_len(), 0);
+            s.install_page(Page {
+                source: yingke_hongguo::Feed::Cached,
+                note: "当前只检索公开目录和已浏览剧目".into(),
+                ..Default::default()
+            });
+            assert_eq!(s.list_len(), 1);
         })
     }
 }

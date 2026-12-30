@@ -24,6 +24,9 @@ pub trait DramaSource: Send + Sync {
         std::future::ready(Err(Error::Unsupported))
     }
     fn page(&self, query: &Query) -> impl Future<Output = Result<Page>> + Send;
+    fn next_page(&self, query: &Query, _source: Feed) -> impl Future<Output = Result<Page>> + Send {
+        self.page(query)
+    }
     fn stream(
         &self,
         series: &str,
@@ -198,6 +201,13 @@ impl<App: DramaSource, Web: DramaSource> DramaSource for Service<App, Web> {
                 }
                 other => other,
             },
+        }
+    }
+    async fn next_page(&self, q: &Query, source: Feed) -> Result<Page> {
+        match (q, source) {
+            (Query::Search(..), Feed::Catalogue) => self.app.page(q).await,
+            (Query::Search(..), Feed::Website) => self.web.page(q).await,
+            _ => self.page(q).await,
         }
     }
     async fn stream(&self, series: &str, ep: &Episode, quality: u32) -> Result<Stream> {
@@ -401,6 +411,39 @@ mod routing {
             LocalSource(catalogue),
         );
         assert_eq!(s.page(&q).await.unwrap().source, Feed::Catalogue);
+    }
+    #[tokio::test]
+    async fn search_continues_on_the_original_source_without_lookahead() {
+        let mut service = source(
+            LocalSource(|q| match q {
+                Query::Search(_, 1) => Err(Error::Status(444)),
+                _ => unused(q),
+            }),
+            LocalSource(|q| match q {
+                Query::Search(_, 1) => Ok(Page {
+                    more: true,
+                    ..detail(1, 1, Feed::Catalogue)
+                }),
+                _ => unused(q),
+            }),
+        );
+        let first = service
+            .page(&Query::Search("晚霞".into(), 1))
+            .await
+            .unwrap();
+        assert!(first.more);
+        let next = Query::Search("晚霞".into(), 2);
+        service.app = LocalSource(catalogue);
+        assert_eq!(
+            service.next_page(&next, first.source).await.unwrap().source,
+            Feed::Catalogue
+        );
+        service.web = LocalSource(|_| Err(Error::Timeout));
+        service.app = LocalSource(unused);
+        assert!(matches!(
+            service.next_page(&next, Feed::Website).await,
+            Err(Error::Timeout)
+        ));
     }
     #[tokio::test]
     async fn merge_only_metadata_for_same_series() {

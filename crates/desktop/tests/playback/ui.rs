@@ -31,8 +31,6 @@ fn catalogue() -> Result<()> {
     let desk = Desktop::new(Fault::None)?;
     let mut app = desk.launch(&["--catalog"])?;
     app.wait("source=Catalogue entries=4 actors=0 more=true")?;
-    sleep(2100);
-    desk.pointer.click(770, 530)?;
     let page = "source=Catalogue entries=2 actors=0 more=false";
     app.wait(page)?;
     sleep(750);
@@ -51,6 +49,25 @@ fn catalogue() -> Result<()> {
     desk.pointer.click(310, 175)?;
     app.wait("source=Catalogue entries=4 actors=2")?;
     app.close()?;
+    assert_eq!(desk.server.count("play"), 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway"]
+fn search_loads_more_on_scroll() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.launch(&["--search", "样片"])?;
+    app.wait("source=Catalogue entries=36 actors=0 more=true")?;
+    sleep(1600);
+    assert_eq!(desk.server.count("search"), 1);
+    desk.pointer.motion(660, 440)?;
+    desk.pointer.scroll(720.)?;
+    app.wait("source=Catalogue entries=7 actors=0 more=false")?;
+    desk.pointer.scroll(900.)?;
+    sleep(500);
+    app.close()?;
+    assert_eq!(desk.server.count("search"), 2);
     assert_eq!(desk.server.count("play"), 0);
     Ok(())
 }

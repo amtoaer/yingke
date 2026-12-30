@@ -6,11 +6,12 @@ use super::{
     rule, space, sub, themes,
 };
 use crate::{
-    icons::{CROSS, EXPLORE, LEFT, PLAY, RIGHT, SAVE, SAVED},
+    icons::{CROSS, EXPLORE, PLAY, SAVE, SAVED},
+    state::Tail,
     theme::{MEDIA, readable},
 };
-use rune::{El, col, el, icon, row};
-use std::{borrow::Borrow, collections::HashSet};
+use rune::{El, IntersectionSpec, col, el, icon, row};
+use std::borrow::Borrow;
 use yingke_core::{Person, Show, timestamp};
 use yingke_hongguo::{Category, Chart};
 
@@ -176,33 +177,30 @@ fn empty(s: &S, t: T, l: &Layout, title: &str, msg: &str) -> El {
         ))
         .child(hint(t, msg))
 }
-fn pagination(s: &S, t: T) -> El {
-    let n = s.route.page();
-    let mut line = row().w_full().gap(12.).center();
-    if n > 1 {
-        line = line.child(button(
-            t,
-            "prev-page",
-            Some(&LEFT),
-            "上一页",
-            false,
-            move |s, _| s.go(s.route.numbered(n - 1)),
-        ))
+fn load_more(s: &S, t: T, l: &Layout) -> El {
+    let line = row().w_full().center().gap(12.);
+    match &s.tail {
+        Tail::Idle => {
+            let generation = s.generation;
+            let spec = IntersectionSpec::new()
+                .root(format!("body{}", s.view_id))
+                .root_margin([0., 0., l.h, 0.]);
+            line.key(format!("more{generation}")).h(1.).on_intersection(
+                spec,
+                move |s: &mut S, entry, tx| {
+                    if entry.is_intersecting && generation == s.generation {
+                        s.load_more();
+                    } else {
+                        tx.live_only();
+                    }
+                },
+            )
+        }
+        Tail::Loading => line.child(hint(t, "正在加载更多…")),
+        Tail::Failed(error) => line
+            .child(label(error, 13., 500., t.danger).max_w(l.w - 92.).wrap())
+            .child(chip(t, "retry-more", "重试", false, |s, _| s.load_more())),
     }
-    if n > 1 || s.page.more {
-        line = line.child(hint(t, format!("第 {n} 页")));
-    }
-    if s.page.more && n < 100 {
-        line = line.child(button(
-            t,
-            "next-page",
-            Some(&RIGHT),
-            "下一页",
-            false,
-            move |s, _| s.go(s.route.numbered(n + 1)),
-        ))
-    }
-    line
 }
 fn tags(l: &Layout, buttons: Vec<(usize, El)>) -> El {
     let mut out = col().w(l.w).gap(5.);
@@ -224,7 +222,7 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
     let mut tabs = row().w(l.w).center_y().gap(6.);
     for cat in Category::ALL {
         tabs = tabs.child(chip(t, cat.slug(), cat.name(), cat == c, move |s, _| {
-            s.go(R::Library(cat, String::new(), 1))
+            s.go(R::Library(cat, String::new()))
         }))
     }
     if l.w > 500. {
@@ -237,7 +235,10 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
                 "默认排序"
             },
             s.sort,
-            |s, _| s.sort = !s.sort,
+            |s, _| {
+                s.sort = !s.sort;
+                s.update_rows();
+            },
         ));
     }
     let mut top = col().w(l.w).gap(15.).child(tabs);
@@ -245,7 +246,7 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
         let mut buttons = vec![(
             2,
             chip(t, "all-genre", "全部", g.is_empty(), move |s, _| {
-                s.go(R::Library(c, String::new(), 1))
+                s.go(R::Library(c, String::new()))
             }),
         )];
         for (idx, (value, name)) in s.page.genres.iter().enumerate() {
@@ -253,7 +254,7 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
             buttons.push((
                 name.chars().count(),
                 chip(t, format!("genre{idx}"), name, value == g, move |s, _| {
-                    s.go(R::Library(c, v.clone(), 1))
+                    s.go(R::Library(c, v.clone()))
                 }),
             ));
         }
@@ -270,7 +271,7 @@ fn charts(s: &S, t: T, l: &Layout, chart: Chart) -> El {
             (
                 x.name().chars().count(),
                 chip(t, x.slug(), x.name(), x == chart, move |s, _| {
-                    s.go(R::Charts(x, 1))
+                    s.go(R::Charts(x))
                 }),
             )
         })
@@ -284,21 +285,22 @@ fn charts(s: &S, t: T, l: &Layout, chart: Chart) -> El {
         1
     };
     let width = (l.w + l.gap) / cols as f32 - l.gap;
-    for (r, items) in s.page.items.chunks(cols).enumerate() {
-        let mut lane = row().w(l.w).gap(l.gap);
-        for (i, x) in items.iter().enumerate() {
-            lane = lane.child(rank_card(
-                s,
-                t,
-                x,
-                (s.route.page() as usize - 1) * 20 + r * cols + i + 1,
-                width,
-                &format!("rank{r}-{i}"),
-            ));
-        }
-        out = out.child(lane)
-    }
-    out.child(pagination(s, t))
+    out.child(
+        col()
+            .key("rankings")
+            .w(l.w)
+            .gaps(15., l.gap)
+            .virtual_grid_cols(cols)
+            .virtual_grid(
+                s.page.items.len(),
+                (width, 105.),
+                |s: &S, i| s.page.items[i].id.as_str().into(),
+                move |s: &S, i| {
+                    let x = &s.page.items[i];
+                    rank_card(s, t, x, i + 1, width, &format!("rank-{}", x.id))
+                },
+            ),
+    )
 }
 fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
     let id = a.id.clone();
@@ -328,9 +330,7 @@ fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
     if !a.role.is_empty() {
         b = b.child(hint(t, &a.role).max_w(w).max_lines(1).ellipsis("…"))
     }
-    role(b, t, key, &a.name, move |s, _| {
-        s.go(R::Actor(id.clone(), 1))
-    })
+    role(b, t, key, &a.name, move |s, _| s.go(R::Actor(id.clone())))
 }
 fn actor_columns(l: &Layout) -> usize {
     (l.w / 113.).floor().max(3.) as usize
@@ -353,14 +353,32 @@ fn actors(s: &S, t: T, l: &Layout, people: &[impl Borrow<Person>]) -> El {
     }
     out
 }
+fn people_grid(s: &S, t: T, l: &Layout) -> El {
+    let cols = actor_columns(l);
+    let width = (l.w + 8.) / cols as f32 - 8.;
+    col()
+        .key("people")
+        .w(l.w)
+        .gaps(12., 8.)
+        .virtual_grid_cols(cols)
+        .virtual_grid(
+            s.people().len(),
+            (width, width.min(90.) + 62.),
+            |s: &S, i| s.people()[i].id.as_str().into(),
+            move |s: &S, i| {
+                let person = &s.people()[i];
+                actor(s, t, person, width, &format!("who-{}", person.id))
+            },
+        )
+}
 fn stars(s: &S, t: T, l: &Layout) -> El {
-    let mut out = col().w(l.w).gap(22.);
     if !s.page.actors.is_empty() {
-        out = out.child(actors(s, t, l, &s.page.actors));
+        people_grid(s, t, l)
     } else if !s.loading && s.error.is_none() {
-        out = out.child(empty(s, t, l, "暂无上榜演员", "请稍后重试"));
+        empty(s, t, l, "暂无上榜演员", "请稍后重试")
+    } else {
+        el()
     }
-    out.child(pagination(s, t))
 }
 fn history(s: &S, t: T, l: &Layout) -> El {
     let mut list = col().w(l.w).gap(13.);
@@ -376,79 +394,87 @@ fn history(s: &S, t: T, l: &Layout) -> El {
                 .child(chip(t, "yes", "确认清空", true, |s, _| s.forget(None))),
         );
     }
-    for (n, x) in s.list().iter().enumerate() {
-        let id = x.id.clone();
-        let id2 = id.clone();
-        let p = &s.lib.history[&id];
-        let w = (l.w - if l.narrow { 161. } else { 316. }).clamp(120., 440.);
-        let status = if p.completed {
-            "已看完".into()
-        } else {
-            format!("{} / {}", timestamp(p.position), timestamp(p.duration))
-        };
-        let details = col()
-            .gap(11.)
-            .w(w)
-            .child(line(&x.title, 16., 630., t.foreground, w))
-            .child(hint(t, format!("第 {} 集  ·  {status}", p.index + 1)))
-            .child(progress_bar(s, t, &id, w));
-        let main = role(
-            row()
-                .center_y()
-                .gap(16.)
-                .child(image(
-                    s,
-                    t,
-                    &format!("history-art{n}"),
-                    &x.cover,
-                    69.,
-                    94.,
-                    8.,
-                ))
-                .child(details),
-            t,
-            format!("h{n}"),
-            "查看剧集",
-            move |s, _| s.go(R::Detail(id.clone())),
-        );
-        let mut lane = row().w(l.w).center_y().gap(6.).child(main).child(space());
-        if !l.narrow {
-            lane = lane.child(launch(s, t, x, &format!("continue{n}")))
-        } else {
-            let source = x.id.clone();
-            lane = lane.child(btn(
-                t,
-                format!("continue{n}"),
-                &PLAY,
-                "继续观看",
-                move |s, _| s.resume(&source),
-            ))
-        }
-        list = list
-            .child(lane.child(btn(
-                t,
-                format!("forget{n}"),
-                &CROSS,
-                "删除观看记录",
-                move |s, _| s.forget(Some(id2.clone())),
-            )))
-            .child(rule(t));
-    }
-    if s.lib.history.is_empty() {
-        list = list.child(empty(
+    if s.list_len() == 0 {
+        return list.child(empty(
             s,
             t,
             l,
             "还没有观看记录",
             "在映刻播放后，可在这里继续观看",
+        ));
+    }
+    let (width, narrow) = (l.w, l.narrow);
+    list.child(col().w(width).key("history-list").gap(13.).virtual_rows(
+        s.list_len(),
+        108.,
+        |s: &S, i| s.list_item(i).id.as_str().into(),
+        move |s: &S, i| history_row(s, t, width, narrow, i),
+    ))
+}
+fn history_row(s: &S, t: T, width: f32, narrow: bool, n: usize) -> El {
+    let x = s.list_item(n);
+    let id = x.id.clone();
+    let id2 = id.clone();
+    let p = &s.lib.history[&id];
+    let w = (width - if narrow { 161. } else { 316. }).clamp(120., 440.);
+    let status = if p.completed {
+        "已看完".into()
+    } else {
+        format!("{} / {}", timestamp(p.position), timestamp(p.duration))
+    };
+    let details = col()
+        .gap(11.)
+        .w(w)
+        .child(line(&x.title, 16., 630., t.foreground, w))
+        .child(hint(t, format!("第 {} 集  ·  {status}", p.index + 1)))
+        .child(progress_bar(s, t, &id, w));
+    let main = role(
+        row()
+            .center_y()
+            .gap(16.)
+            .child(image(
+                s,
+                t,
+                &format!("history-art{n}"),
+                &x.cover,
+                69.,
+                94.,
+                8.,
+            ))
+            .child(details),
+        t,
+        format!("h{n}"),
+        "查看剧集",
+        move |s, _| s.go(R::Detail(id.clone())),
+    );
+    let mut lane = row().w(width).center_y().gap(6.).child(main).child(space());
+    if !narrow {
+        lane = lane.child(launch(s, t, x, &format!("continue{n}")))
+    } else {
+        let source = x.id.clone();
+        lane = lane.child(btn(
+            t,
+            format!("continue{n}"),
+            &PLAY,
+            "继续观看",
+            move |s, _| s.resume(&source),
         ))
     }
-    list
+    col()
+        .gap(13.)
+        .child(lane.child(btn(
+            t,
+            format!("forget{n}"),
+            &CROSS,
+            "删除观看记录",
+            move |s, _| s.forget(Some(id2.clone())),
+        )))
+        .child(rule(t))
 }
 fn gallery(s: &S, t: T, l: &Layout) -> El {
     let mut list = col().w(l.w).gap(21.);
     match &s.route {
-        R::Library(c, g, _) => list = list.child(categories(s, t, l, *c, g)),
+        R::Library(c, g) => list = list.child(categories(s, t, l, *c, g)),
         R::Actor(..) => {
             if let Some(a) = &s.page.actor {
                 let w = l.w - 110.;
@@ -482,18 +508,9 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
                 ));
             }
         }
-        R::Search(q, _) if !q.is_empty() => {
-            let mut seen = HashSet::new();
-            let mut matching = s
-                .lib
-                .shows
-                .values()
-                .flat_map(|x| &x.people)
-                .filter(|p| p.name.contains(q) && seen.insert(&p.id))
-                .collect::<Vec<_>>();
-            matching.sort_by_key(|p| p.name.as_str());
-            if !matching.is_empty() {
-                list = list.child(actors(s, t, l, &matching))
+        R::Search(q) if !q.is_empty() => {
+            if !s.people().is_empty() {
+                list = list.child(people_grid(s, t, l))
             }
             if s.error.is_some() {
                 list = list.child(hint(t, "以下仅匹配已浏览剧目"))
@@ -501,8 +518,7 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
         }
         _ => {}
     }
-    let items = s.list();
-    if items.is_empty() {
+    if s.list_len() == 0 {
         let (title, msg) = match s.route {
             R::Saved => ("还没有追剧", "在发现页或剧集详情点击追剧"),
             R::Search(..) if s.error.is_some() => {
@@ -513,9 +529,23 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
         };
         list = list.child(empty(s, t, l, title, msg));
     } else {
-        list = list
-            .child(grid(s, t, l, &items, "grid"))
-            .child(pagination(s, t))
+        let width = l.unit();
+        list = list.child(
+            col()
+                .key("posters")
+                .w(l.w)
+                .gaps(25., l.gap)
+                .virtual_grid_cols(l.cols)
+                .virtual_grid(
+                    s.list_len(),
+                    (width, width / 0.706 + 52.),
+                    |s: &S, i| s.list_item(i).id.as_str().into(),
+                    move |s: &S, i| {
+                        let x = s.list_item(i);
+                        poster(s, t, x, width, &format!("grid-{}", x.id))
+                    },
+                ),
+        )
     }
     list
 }
@@ -524,7 +554,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     let title = match &s.route {
         R::Library(..) => "分类",
         R::Charts(..) => "短剧排行榜",
-        R::Stars(..) => "剧星榜",
+        R::Stars => "剧星榜",
         R::Saved => "我的追剧",
         R::History => "观看历史",
         R::Settings => "设置",
@@ -535,7 +565,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     };
     if !title.is_empty() {
         let mut header = row().w(l.w).center_y().gap(12.).child(heading(t, title));
-        if let R::Search(q, _) = &s.route {
+        if let R::Search(q) = &s.route {
             header = header.child(line(
                 format!("“{q}”"),
                 15.,
@@ -577,13 +607,17 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     if !s.page.note.is_empty() {
         b = b.child(hint(t, &s.page.note).w(l.w).wrap())
     }
-    b.child(match &s.route {
+    b = b.child(match &s.route {
         R::Home => home::view(s, t, l),
-        R::Charts(c, _) => charts(s, t, l, *c),
-        R::Stars(_) => stars(s, t, l),
+        R::Charts(c) => charts(s, t, l, *c),
+        R::Stars => stars(s, t, l),
         R::History => history(s, t, l),
         R::Detail(id) => detail::view(s, t, l, id),
         R::Settings | R::Keys => preferences::page(s, t, l),
         _ => gallery(s, t, l),
-    })
+    });
+    if s.route.is_list() && s.page.more && !s.loading && s.error.is_none() {
+        b = b.child(load_more(s, t, l));
+    }
+    b
 }

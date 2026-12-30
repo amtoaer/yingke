@@ -4,7 +4,7 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_pointer::ButtonState,
+        wl_pointer::{Axis, ButtonState},
         wl_registry::{self, WlRegistry},
     },
 };
@@ -60,6 +60,17 @@ impl Pointer {
         self.device.frame();
         self.conn.flush()?;
         super::sleep(80);
+        Ok(())
+    }
+
+    pub fn scroll(&self, distance: f64) -> Result<()> {
+        self.device.axis(
+            self.start.elapsed().as_millis() as u32,
+            Axis::VerticalScroll,
+            distance,
+        );
+        self.device.frame();
+        self.conn.flush()?;
         Ok(())
     }
 

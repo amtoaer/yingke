@@ -127,20 +127,20 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
         .child(mk(
             "分类",
             &GRID,
-            R::Library(Category::Real, String::new(), 1),
+            R::Library(Category::Real, String::new()),
             matches!(s.route, R::Library(..)),
         ))
         .child(mk(
             "排行榜",
             &CHART,
-            R::Charts(Chart::Hot, 1),
+            R::Charts(Chart::Hot),
             matches!(s.route, R::Charts(..)),
         ))
         .child(mk(
             "剧星榜",
             &STARS,
-            R::Stars(1),
-            matches!(s.route, R::Stars(..) | R::Actor(..)),
+            R::Stars,
+            matches!(s.route, R::Stars | R::Actor(..)),
         ))
         .child(el().h(if small { 5. } else { 12. }));
     if !small {

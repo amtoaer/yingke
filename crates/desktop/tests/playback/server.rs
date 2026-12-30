@@ -327,6 +327,12 @@ impl Reel {
                     .collect();
                 page.items.push(show);
             }
+            Query::Search(q, n) if q == "样片" => {
+                self.counts.hit("search");
+                let ids = if n == 1 { 0..36 } else { 35..43 };
+                page.items = ids.map(|i| series((i, "长列表"))).collect();
+                page.more = n == 1;
+            }
             Query::Search(q, _) => {
                 self.counts.hit("search");
                 page.items = shows.into_iter().filter(|s| s.title.contains(&q)).collect();
