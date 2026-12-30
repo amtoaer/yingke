@@ -1,0 +1,114 @@
+[
+  {
+    "test": "nvdec-h264-60",
+    "decoder": "nvdec",
+    "pixel": "cuda",
+    "size": "1920x1080",
+    "path": "Direct",
+    "first_frame_ms": 9942,
+    "total_drops": 0,
+    "stable_start": 3.5,
+    "stable_end": 65.315,
+    "seconds": 61.815,
+    "stable_drops": 0,
+    "drop_pct_at_24fps": 0.0,
+    "rune_push": 1479,
+    "rune_push_fps": 23.93,
+    "drawn": 1481,
+    "completed": 1481,
+    "p95_clock_diff_ms": 39.0,
+    "samples": 3,
+    "cpu_pct": 5.233,
+    "rss_mib": {
+      "start": 979.97,
+      "end": 962.12,
+      "min": 961.82,
+      "max": 979.97,
+      "avg": 967.97
+    },
+    "fds": {
+      "start": 208,
+      "end": 208,
+      "min": 208,
+      "max": 208,
+      "avg": 208
+    },
+    "gpu_process_mib": {
+      "start": 541,
+      "end": 541,
+      "min": 541,
+      "max": 541,
+      "avg": 541
+    },
+    "gpu_total_mib": {
+      "start": 1852,
+      "end": 1856,
+      "min": 1852,
+      "max": 1856,
+      "avg": 1854.67
+    },
+    "board_watts": {
+      "start": 24.25,
+      "end": 23.65,
+      "min": 23.65,
+      "max": 24.25,
+      "avg": 23.91
+    }
+  },
+  {
+    "test": "nvdec-hevc-60",
+    "decoder": "nvdec",
+    "pixel": "cuda",
+    "size": "1080x1920",
+    "path": "Direct",
+    "first_frame_ms": 9399,
+    "total_drops": 0,
+    "stable_start": 3.042,
+    "stable_end": 65.94,
+    "seconds": 62.898,
+    "stable_drops": 0,
+    "drop_pct_at_24fps": 0.0,
+    "rune_push": 1504,
+    "rune_push_fps": 23.91,
+    "drawn": 1505,
+    "completed": 1505,
+    "p95_clock_diff_ms": 40.0,
+    "samples": 3,
+    "cpu_pct": 5.2,
+    "rss_mib": {
+      "start": 985.98,
+      "end": 971.45,
+      "min": 971.3,
+      "max": 985.98,
+      "avg": 976.24
+    },
+    "fds": {
+      "start": 208,
+      "end": 208,
+      "min": 208,
+      "max": 208,
+      "avg": 208
+    },
+    "gpu_process_mib": {
+      "start": 639,
+      "end": 639,
+      "min": 639,
+      "max": 639,
+      "avg": 639
+    },
+    "gpu_total_mib": {
+      "start": 1954,
+      "end": 1954,
+      "min": 1954,
+      "max": 1954,
+      "avg": 1954
+    },
+    "board_watts": {
+      "start": 24.28,
+      "end": 23.69,
+      "min": 23.69,
+      "max": 24.28,
+      "avg": 23.91
+    }
+  }
+]

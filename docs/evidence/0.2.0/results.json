@@ -1,0 +1,100 @@
+{
+  "version": "0.2.0",
+  "sha256": "da77aa3154cc22230447a6eff69d0ef860fd747de4b39942cec434322ca84eb0",
+  "official_website": {
+    "title": "家里家外",
+    "total": 79,
+    "listed": 3,
+    "first": {
+      "before": 1.24,
+      "after": 93.6,
+      "saved": 97.68,
+      "resumed": 97.68,
+      "sample": {
+        "position": 97.68,
+        "duration": 213.673,
+        "audio": 97.647,
+        "paused": true,
+        "decoder": "nvdec",
+        "pix": "cuda",
+        "size": "360x640",
+        "drops": 0,
+        "frames": 141
+      },
+      "playing": [
+        {
+          "position": 94.12,
+          "duration": 213.673,
+          "audio": 94.083,
+          "paused": false,
+          "decoder": "nvdec",
+          "pix": "cuda",
+          "size": "360x640",
+          "drops": 0,
+          "frames": 50
+        },
+        {
+          "position": 97.2,
+          "duration": 213.673,
+          "audio": 97.163,
+          "paused": false,
+          "decoder": "nvdec",
+          "pix": "cuda",
+          "size": "360x640",
+          "drops": 0,
+          "frames": 125
+        }
+      ]
+    },
+    "second": "official player required",
+    "fourth": "not listed"
+  },
+  "controlled_fixture": {
+    "title": "暮色列车 · 样片",
+    "fourth": {
+      "before": 0.0,
+      "after": 10.875,
+      "saved": 10.875,
+      "resumed": 10.875,
+      "sample": {
+        "position": 10.875,
+        "duration": 24.0,
+        "audio": 10.875,
+        "paused": true,
+        "decoder": "nvdec",
+        "pix": "cuda",
+        "size": "1280x720",
+        "drops": 0,
+        "frames": 3
+      },
+      "playing": [
+        {
+          "position": 11.625,
+          "duration": 24.0,
+          "audio": 11.586,
+          "paused": false,
+          "decoder": "nvdec",
+          "pix": "cuda",
+          "size": "1280x720",
+          "drops": 0,
+          "frames": 19
+        },
+        {
+          "position": 14.583,
+          "duration": 24.0,
+          "audio": 14.547,
+          "paused": false,
+          "decoder": "nvdec",
+          "pix": "cuda",
+          "size": "1280x720",
+          "drops": 0,
+          "frames": 92
+        }
+      ]
+    },
+    "auto_next": "1 -> 2",
+    "online_comments": 18
+  },
+  "real_mobile_source": "not connected",
+  "audio_output": "null"
+}

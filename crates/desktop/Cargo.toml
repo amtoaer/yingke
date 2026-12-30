@@ -1,0 +1,30 @@
+[package]
+name = "yingke-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+yingke-core.workspace = true
+yingke-store.workspace = true
+yingke-hongguo.workspace = true
+rune.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+flume.workspace = true
+libc.workspace = true
+wl-proxy.workspace = true
+once_cell.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+directories.workspace = true
+lru.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[[bin]]
+name = "yingke"
+path = "src/main.rs"

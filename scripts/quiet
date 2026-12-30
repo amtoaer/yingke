@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Limit the entire task subtree including linker, helpers, and test processes.
+export RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' CARGO_BUILD_JOBS=1
+export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RUST_TEST_THREADS=1
+export CARGO_TARGET_DIR="$PWD/target"
+exec systemd-run --user --scope --quiet --collect --expand-environment=no \
+    -p CPUQuota=40% -p CPUQuotaPeriodSec=20ms -- nice -n 16 python3 scripts/limit.py "$@"

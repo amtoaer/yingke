@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Yingke
+Name[zh_CN]=映刻
+Comment=Discover short dramas and continue your local series
+Comment[zh_CN]=发现短剧，接着看本地剧集
+Exec=yingke-quiet -- %f
+Icon=io.github.amtoaer.Yingke
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/mp2t;audio/x-mpegurl;
+StartupNotify=true
+Keywords=drama;video;mpv;
+Keywords[zh_CN]=短剧;视频;追剧;

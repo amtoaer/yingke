@@ -1,0 +1,1427 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "映刻 · 只读剧集业务接口",
+    "version": "0.2.0",
+    "description": "映刻自定义服务的推荐输出格式，供已获得内容授权的服务接入。示例剧目、人物和 ID 均为虚构。根地址不含末尾的 /api。"
+  },
+  "servers": [
+    {
+      "url": "https://catalogue.example"
+    }
+  ],
+  "paths": {
+    "/api/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "按关键字检索",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "example": "暮色列车"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Listing"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "results": [
+                    {
+                      "series_id": "9000000000000000001",
+                      "series_title": "暮色列车 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    }
+                  ],
+                  "page": 1,
+                  "hasMore": false,
+                  "total": 1,
+                  "genres": [
+                    {
+                      "slug": "travel",
+                      "label": "旅途"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog": {
+      "get": {
+        "operationId": "catalog",
+        "summary": "分类、题材和热播榜",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hot-drama",
+                "real-drama",
+                "comic-drama",
+                "ai-drama",
+                "hot-real-drama",
+                "hot-comic-drama",
+                "hot-ai-drama"
+              ]
+            },
+            "example": "real-drama"
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{0,83}$"
+            },
+            "example": "travel"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Listing"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "results": [
+                    {
+                      "series_id": "9000000000000000001",
+                      "series_title": "暮色列车 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    },
+                    {
+                      "series_id": "9000000000000000002",
+                      "series_title": "晚风过站 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    }
+                  ],
+                  "page": 1,
+                  "hasMore": false,
+                  "total": 2,
+                  "genres": [
+                    {
+                      "slug": "travel",
+                      "label": "旅途"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actors/ranking": {
+      "get": {
+        "operationId": "stars",
+        "summary": "剧星榜",
+        "parameters": [
+          {
+            "name": "gender",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "male",
+                "female"
+              ]
+            },
+            "example": "female"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "example": 1
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "const": 20
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Ranking"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "actors": [
+                    {
+                      "actor_id": "9000000000000000301",
+                      "name": "林夏",
+                      "rank": 1,
+                      "score": 910,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 1,
+                        "num": 1
+                      }
+                    },
+                    {
+                      "actor_id": "9000000000000000303",
+                      "name": "路星",
+                      "rank": 3,
+                      "score": 840,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 3,
+                        "num": 3
+                      }
+                    },
+                    {
+                      "actor_id": "9000000000000000305",
+                      "name": "白露",
+                      "rank": 5,
+                      "score": 770,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 2,
+                        "num": 5
+                      }
+                    }
+                  ],
+                  "gender": "female",
+                  "has_more": false,
+                  "page": 1,
+                  "rank_date": "联调样本"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actors/{actor_id}": {
+      "get": {
+        "operationId": "actor",
+        "summary": "演员资料",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000301"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "actor": {
+                    "actor_id": "9000000000000000301",
+                    "name": "林夏",
+                    "rank": 1,
+                    "score": 910,
+                    "intro": "接口联调所用的虚构演员资料。",
+                    "rank_change": {
+                      "type": 1,
+                      "num": 1
+                    },
+                    "related_celebrities": [
+                      {
+                        "actor_id": "9000000000000000302",
+                        "name": "季南",
+                        "rank": 2,
+                        "score": 875,
+                        "intro": "接口联调所用的虚构演员资料。",
+                        "rank_change": {
+                          "type": 2,
+                          "num": 2
+                        }
+                      },
+                      {
+                        "actor_id": "9000000000000000303",
+                        "name": "路星",
+                        "rank": 3,
+                        "score": 840,
+                        "intro": "接口联调所用的虚构演员资料。",
+                        "rank_change": {
+                          "type": 3,
+                          "num": 3
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actors/{actor_id}/works": {
+      "get": {
+        "operationId": "works",
+        "summary": "演员作品",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000301"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "multipleOf": 20,
+              "maximum": 1980
+            },
+            "example": 0
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "const": 20
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Works"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "actor_id": "9000000000000000301",
+                  "works": [
+                    {
+                      "series_id": "9000000000000000001",
+                      "series_title": "暮色列车 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    },
+                    {
+                      "series_id": "9000000000000000002",
+                      "series_title": "晚风过站 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    },
+                    {
+                      "series_id": "9000000000000000003",
+                      "series_title": "远方来信 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    },
+                    {
+                      "series_id": "9000000000000000004",
+                      "series_title": "沿途的灯 · 样片",
+                      "cover": "",
+                      "episode_count": 6,
+                      "tags": [
+                        "联调样片",
+                        "短片"
+                      ],
+                      "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。"
+                    }
+                  ],
+                  "offset": 0,
+                  "count": 20,
+                  "total_count": 4,
+                  "has_more": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/series/{series_id}": {
+      "get": {
+        "operationId": "series",
+        "summary": "剧目和稳定的分集目录",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Detail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "series_id": "9000000000000000001",
+                  "series_title": "暮色列车 · 样片",
+                  "cover": "",
+                  "episode_count": 6,
+                  "tags": [
+                    "联调样片",
+                    "短片"
+                  ],
+                  "description": "自制场景，用于验证选集、弹幕、清晰度切换和观看进度。各集使用同一段动画。",
+                  "total": 6,
+                  "celebrities": [
+                    {
+                      "actor_id": "9000000000000000301",
+                      "name": "林夏",
+                      "rank": 1,
+                      "score": 910,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 1,
+                        "num": 1
+                      },
+                      "role": "列车长"
+                    },
+                    {
+                      "actor_id": "9000000000000000302",
+                      "name": "季南",
+                      "rank": 2,
+                      "score": 875,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 2,
+                        "num": 2
+                      },
+                      "role": "旅客"
+                    },
+                    {
+                      "actor_id": "9000000000000000303",
+                      "name": "路星",
+                      "rank": 3,
+                      "score": 840,
+                      "intro": "接口联调所用的虚构演员资料。",
+                      "rank_change": {
+                        "type": 3,
+                        "num": 3
+                      },
+                      "role": "站务员"
+                    }
+                  ],
+                  "episodes": [
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000103",
+                      "vid_index": 2,
+                      "title": "第 2 集"
+                    },
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000102",
+                      "vid_index": 1,
+                      "title": "第 1 集"
+                    },
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000104",
+                      "vid_index": 3,
+                      "title": "第 3 集"
+                    },
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000105",
+                      "vid_index": 4,
+                      "title": "第 4 集"
+                    },
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000107",
+                      "vid_index": 6,
+                      "title": "第 6 集"
+                    },
+                    {
+                      "series_id": "9000000000000000001",
+                      "vid": "9000000000000000106",
+                      "vid_index": 5,
+                      "title": "第 5 集"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/danmaku/{series_id}/{vid}": {
+      "get": {
+        "operationId": "comments",
+        "summary": "指定集的时间轴弹幕",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000001"
+          },
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000105"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Comments"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "series_id": "9000000000000000001",
+                  "episode_id": "9000000000000000105",
+                  "items": [
+                    {
+                      "time": 21.6,
+                      "text": "第 4 集 · 下一站见"
+                    },
+                    {
+                      "time": 20.35,
+                      "text": "第 4 集 · 这片晚霞真好看"
+                    }
+                  ],
+                  "total": 2,
+                  "success": true,
+                  "truncated": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/play/{vid}": {
+      "get": {
+        "operationId": "play",
+        "summary": "按需请求一集获准使用的播放资源",
+        "parameters": [
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "example": "9000000000000000105"
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(auto|[1-9][0-9]{1,3}p)$"
+            },
+            "example": "auto"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Stream"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoStream"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                },
+                "example": {
+                  "vid": "9000000000000000105",
+                  "series_id": "9000000000000000001",
+                  "url": "https://catalogue.example/media/demo.mp4",
+                  "encrypted": false,
+                  "quality": "720p",
+                  "expires_at": 2000000000,
+                  "width": 1280,
+                  "height": 720,
+                  "duration": 24
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 或 403 表示未授权，404 表示缺失，410 表示已过期，429 表示限流。客户端按 HTTP 状态处理，无需响应体。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[0-9]{6,30}$",
+        "description": "十进制字符串。请保留精度。"
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "AUTH_REQUIRED",
+              "UNAUTHORIZED",
+              "FORBIDDEN",
+              "PROTECTED",
+              "DRM_PROTECTED",
+              "RATE_LIMITED",
+              "NOT_FOUND",
+              "UNAVAILABLE",
+              "EXPIRED"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "code"
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "properties": {
+          "actor_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "avatar": {
+            "type": "string",
+            "description": "可留空。独立模式只加载同源图片。"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "score": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "rank_change": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "num": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "required": [
+          "actor_id",
+          "name"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Actor"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "related_celebrities": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Actor"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      },
+      "Card": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "series_title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "episode_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "cover": {
+            "type": "string",
+            "description": "可留空。独立模式只加载同源图片。"
+          },
+          "background_cover": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "celebrities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            }
+          }
+        },
+        "required": [
+          "series_id",
+          "series_title"
+        ]
+      },
+      "Genre": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,83}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "slug",
+          "label"
+        ]
+      },
+      "Listing": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Genre"
+            }
+          },
+          "fallback": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "results",
+          "page"
+        ]
+      },
+      "Ranking": {
+        "type": "object",
+        "properties": {
+          "actors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "all",
+              "male",
+              "female"
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "rank_date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actors",
+          "page",
+          "gender"
+        ]
+      },
+      "Works": {
+        "type": "object",
+        "properties": {
+          "actor_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "works": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            }
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "total_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor_id",
+          "works",
+          "offset"
+        ]
+      },
+      "Episode": {
+        "type": "object",
+        "properties": {
+          "vid": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "vid_index": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "服务明确列出的集号，从 1 起。不可重号，允许不连续。"
+          },
+          "title": {
+            "type": "string"
+          },
+          "series_id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "vid",
+          "vid_index"
+        ]
+      },
+      "Detail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Card"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "episodes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Episode"
+                },
+                "minItems": 1
+              },
+              "related": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "episodes"
+            ]
+          }
+        ]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "相对本集起点的秒数，可含小数"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "time",
+          "text"
+        ]
+      },
+      "Comments": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "episode_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            }
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "series_id",
+          "episode_id",
+          "items"
+        ]
+      },
+      "Variant": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^#]+\\.mp4(?:\\?[^#]*)?$"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "const": false
+          },
+          "protected": {
+            "type": "boolean",
+            "const": false
+          },
+          "quality": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{1,3}p$"
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999999,
+            "description": "Unix 时间，单位为秒。临近过期时会重新请求一次。"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "秒"
+          },
+          "available": {
+            "const": true
+          },
+          "playable": {
+            "const": true
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "encrypted"
+            ]
+          },
+          {
+            "required": [
+              "protected"
+            ]
+          }
+        ]
+      },
+      "Stream": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^#]+\\.mp4(?:\\?[^#]*)?$"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "const": false
+          },
+          "protected": {
+            "type": "boolean",
+            "const": false
+          },
+          "quality": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{1,3}p$"
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999999,
+            "description": "Unix 时间，单位为秒。临近过期时会重新请求一次。"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "秒"
+          },
+          "available": {
+            "const": true
+          },
+          "playable": {
+            "const": true
+          },
+          "series_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "vid": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Variant"
+            },
+            "maxItems": 20,
+            "minItems": 1
+          }
+        },
+        "required": [
+          "vid",
+          "series_id"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "encrypted"
+            ]
+          },
+          {
+            "required": [
+              "protected"
+            ]
+          }
+        ],
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "url"
+                ]
+              },
+              {
+                "required": [
+                  "variants"
+                ]
+              }
+            ]
+          }
+        ],
+        "description": "仅显式允许的可直接播放 MP4。业务服务与媒体须同源，另接受官网源和文档列出的回环测试情况。对每条候选单独声明明文。"
+      },
+      "NoStream": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "vid": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "playable": {
+            "type": "boolean"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "encrypted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "vid"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "available"
+            ],
+            "properties": {
+              "available": {
+                "const": false
+              }
+            }
+          },
+          {
+            "required": [
+              "playable"
+            ],
+            "properties": {
+              "playable": {
+                "const": false
+              }
+            }
+          },
+          {
+            "required": [
+              "protected"
+            ],
+            "properties": {
+              "protected": {
+                "const": true
+              }
+            }
+          },
+          {
+            "required": [
+              "encrypted"
+            ],
+            "properties": {
+              "encrypted": {
+                "const": true
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{"label": "soak", "elapsed": 0.0, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 4.84, "rss_mib": 990.67, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.85}
+{"label": "soak", "elapsed": 30.42, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 7.01, "rss_mib": 971.68, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.42, "cpu_pct": 7.134}
+{"label": "soak", "elapsed": 60.48, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 8.53, "rss_mib": 971.84, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.25, "cpu_pct": 6.102}
+{"label": "soak", "elapsed": 90.54, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 9.95, "rss_mib": 973.67, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.49, "cpu_pct": 5.644}
+{"label": "soak", "elapsed": 120.63, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 11.48, "rss_mib": 973.64, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.02, "cpu_pct": 5.504}
+{"label": "soak", "elapsed": 150.71, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 12.99, "rss_mib": 973.89, "gpu_process_mib": 639, "gpu_total_mib": 2236, "board_watts": 21.27, "cpu_pct": 5.408}
+{"label": "soak", "elapsed": 180.77, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 14.53, "rss_mib": 973.82, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.85, "cpu_pct": 5.36}
+{"label": "soak", "elapsed": 210.84, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 16.07, "rss_mib": 973.89, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.37, "cpu_pct": 5.326}
+{"label": "soak", "elapsed": 240.92, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 17.61, "rss_mib": 973.83, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.45, "cpu_pct": 5.301}
+{"label": "soak", "elapsed": 270.99, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 19.14, "rss_mib": 973.77, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.24, "cpu_pct": 5.277}
+{"label": "soak", "elapsed": 301.06, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 20.67, "rss_mib": 973.77, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.37, "cpu_pct": 5.258}
+{"label": "soak", "elapsed": 331.12, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 22.22, "rss_mib": 973.83, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.6, "cpu_pct": 5.249}
+{"label": "soak", "elapsed": 361.2, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 23.75, "rss_mib": 973.84, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.79, "cpu_pct": 5.235}
+{"label": "soak", "elapsed": 391.26, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 25.29, "rss_mib": 973.84, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.42, "cpu_pct": 5.227}
+{"label": "soak", "elapsed": 421.33, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 26.82, "rss_mib": 973.84, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.31, "cpu_pct": 5.217}
+{"label": "soak", "elapsed": 451.39, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 28.38, "rss_mib": 974.0, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 21.49, "cpu_pct": 5.215}
+{"label": "soak", "elapsed": 481.46, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 29.92, "rss_mib": 974.0, "gpu_process_mib": 639, "gpu_total_mib": 2234, "board_watts": 21.27, "cpu_pct": 5.209}
+{"label": "soak", "elapsed": 511.53, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 31.46, "rss_mib": 974.0, "gpu_process_mib": 639, "gpu_total_mib": 2234, "board_watts": 21.33, "cpu_pct": 5.204}
+{"label": "soak", "elapsed": 541.6, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 33.01, "rss_mib": 974.0, "gpu_process_mib": 639, "gpu_total_mib": 2234, "board_watts": 21.31, "cpu_pct": 5.201}
+{"label": "soak", "elapsed": 571.66, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 34.58, "rss_mib": 973.99, "gpu_process_mib": 639, "gpu_total_mib": 2234, "board_watts": 21.42, "cpu_pct": 5.202}
+{"label": "soak", "elapsed": 600.0, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 36.01, "rss_mib": 973.99, "gpu_process_mib": 639, "gpu_total_mib": 2234, "board_watts": 21.29, "cpu_pct": 5.195}

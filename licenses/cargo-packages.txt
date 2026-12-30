@@ -1,0 +1,243 @@
+Package | license | source | reference in cargo-notices.txt
+adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://crates.io/crates/adler2/2.0.1 | 1,2,3
+adler32furious 0.1.2 | MIT OR Apache-2.0 | https://crates.io/crates/adler32furious/0.1.2 | 4,5
+aho-corasick 1.1.5 | Unlicense OR MIT | https://crates.io/crates/aho-corasick/1.1.5 | 6,7,8
+alloc-no-stdlib 3.0.0 | BSD-3-Clause | https://crates.io/crates/alloc-no-stdlib/3.0.0 | 9
+alloc-stdlib 0.3.0 | BSD-3-Clause | https://crates.io/crates/alloc-stdlib/0.3.0 | see source
+allocator-api2 0.2.22 | MIT OR Apache-2.0 | https://crates.io/crates/allocator-api2/0.2.22 | 10,3
+anyhow 1.0.105 | MIT OR Apache-2.0 | https://crates.io/crates/anyhow/1.0.105 | 10,3
+async-compression 0.4.56 | MIT OR Apache-2.0 | https://crates.io/crates/async-compression/0.4.56 | 11,12
+atomic-waker 1.1.2 | Apache-2.0 OR MIT | https://crates.io/crates/atomic-waker/1.1.2 | 11,3,13
+aws-lc-rs 1.20.0 | ISC AND (Apache-2.0 OR ISC) | https://crates.io/crates/aws-lc-rs/1.20.0 | 14
+aws-lc-sys 0.48.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | https://crates.io/crates/aws-lc-sys/0.48.0 | 15
+base64 0.23.1 | MIT OR Apache-2.0 | https://crates.io/crates/base64/0.23.1 | 11,16
+bitflags 2.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/bitflags/2.13.2 | 11,17
+brotli 9.1.6 | BSD-3-Clause AND MIT | https://crates.io/crates/brotli/9.1.6 | 9,18
+brotli-decompressor 6.4.2 | BSD-3-Clause/MIT | https://crates.io/crates/brotli-decompressor/6.4.2 | 9
+bytemuck 1.25.2 | Zlib OR Apache-2.0 OR MIT | https://crates.io/crates/bytemuck/1.25.2 | 19,20,21
+bytes 1.12.2 | MIT | https://crates.io/crates/bytes/1.12.2 | 22
+cc 1.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/cc/1.14.0 | 11,23
+cfg-if 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/cfg-if/1.0.5 | 11,23
+cfg_aliases 0.2.2 | MIT | https://crates.io/crates/cfg_aliases/0.2.2 | 24,25
+chacha20 0.10.2 | MIT OR Apache-2.0 | https://crates.io/crates/chacha20/0.10.2 | 26,27
+cmake 0.1.58 | MIT OR Apache-2.0 | https://crates.io/crates/cmake/0.1.58 | 11,23
+compression-codecs 0.4.51 | MIT OR Apache-2.0 | https://crates.io/crates/compression-codecs/0.4.51 | 11,12
+compression-core 0.4.34 | MIT OR Apache-2.0 | https://crates.io/crates/compression-core/0.4.34 | 11,12
+cpufeatures 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.2 | 26,28
+crc32fast 1.5.6 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.6 | 4,29
+debug-fn 1.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/debug-fn/1.0.0 | see source
+directories 6.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/directories/6.0.0 | 30,31
+dirs-sys 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/dirs-sys/0.5.0 | 30,32
+displaydoc 0.2.7 | MIT OR Apache-2.0 | https://crates.io/crates/displaydoc/0.2.7 | 11,3
+dunce 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://crates.io/crates/dunce/1.0.5 | 33
+equivalent 1.0.3 | Apache-2.0 OR MIT | https://crates.io/crates/equivalent/1.0.3 | 11,34
+errno 0.3.15 | MIT OR Apache-2.0 | https://crates.io/crates/errno/0.3.15 | 11,35
+error_reporter 1.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/error_reporter/1.0.0 | 36,10,3
+fallible-iterator 0.3.0 | MIT/Apache-2.0 | https://crates.io/crates/fallible-iterator/0.3.0 | 4,37
+fallible-streaming-iterator 0.1.9 | MIT/Apache-2.0 | https://crates.io/crates/fallible-streaming-iterator/0.1.9 | 4,38
+fastrand 2.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/fastrand/2.5.0 | 11,3
+find-msvc-tools 0.1.18 | MIT OR Apache-2.0 | https://crates.io/crates/find-msvc-tools/0.1.18 | 11,23
+flate2 1.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/flate2/1.2.0 | 11,39
+flume 0.12.0 | Apache-2.0/MIT | https://crates.io/crates/flume/0.12.0 | 40,3
+foldhash 0.2.0 | Zlib | https://crates.io/crates/foldhash/0.2.0 | 41
+form_urlencoded 1.2.3 | MIT OR Apache-2.0 | https://crates.io/crates/form_urlencoded/1.2.3 | 11,42
+futures-channel 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-channel/0.3.34 | 43,44
+futures-core 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-core/0.3.34 | 43,44
+futures-io 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-io/0.3.34 | 43,44
+futures-macro 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-macro/0.3.34 | 43,44
+futures-sink 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-sink/0.3.34 | 43,44
+futures-task 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-task/0.3.34 | 43,44
+futures-util 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/futures-util/0.3.34 | 43,44
+getrandom 0.2.17 | MIT OR Apache-2.0 | https://crates.io/crates/getrandom/0.2.17 | 45,46
+getrandom 0.4.4 | MIT OR Apache-2.0 | https://crates.io/crates/getrandom/0.4.4 | 45,47
+hashbrown 0.16.1 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.16.1 | 11,48
+hashbrown 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 | 11,48
+hashlink 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/hashlink/0.12.3 | 49,50
+http 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 | 51,52
+http-body 1.1.0 | MIT | https://crates.io/crates/http-body/1.1.0 | 53
+http-body-util 0.1.5 | MIT | https://crates.io/crates/http-body-util/0.1.5 | 53
+httparse 1.10.1 | MIT OR Apache-2.0 | https://crates.io/crates/httparse/1.10.1 | 11,54
+hyper 1.13.1 | MIT | https://crates.io/crates/hyper/1.13.1 | 55
+hyper-rustls 0.27.11 | Apache-2.0 OR ISC OR MIT | https://crates.io/crates/hyper-rustls/0.27.11 | 11,56,57
+hyper-util 0.1.23 | MIT | https://crates.io/crates/hyper-util/0.1.23 | 58
+icu_collections 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_collections/2.4.0 | 59
+icu_locale_core 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_locale_core/2.4.0 | 59
+icu_normalizer 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_normalizer/2.4.0 | 59
+icu_normalizer_data 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_normalizer_data/2.4.0 | 59
+icu_properties 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_properties/2.4.0 | 59
+icu_properties_data 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_properties_data/2.4.0 | 59
+icu_provider 2.4.0 | Unicode-3.0 | https://crates.io/crates/icu_provider/2.4.0 | 59
+idna 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/idna/1.1.0 | 11,60
+idna_adapter 1.2.2 | Apache-2.0 OR MIT | https://crates.io/crates/idna_adapter/1.2.2 | 11,61
+ipnet 2.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/ipnet/2.12.3 | 62,63
+isnt 0.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/isnt/0.2.0 | see source
+itoa 1.0.19 | MIT OR Apache-2.0 | https://crates.io/crates/itoa/1.0.19 | 10,3
+jobserver 0.1.36 | MIT OR Apache-2.0 | https://crates.io/crates/jobserver/0.1.36 | 11,23
+lazy_static 1.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/lazy_static/1.5.1 | 11,3
+libc 0.2.192 | MIT OR Apache-2.0 | https://crates.io/crates/libc/0.2.192 | 10,64
+libmpv2-sys 4.0.1 | LGPL-2.1 | https://crates.io/crates/libmpv2-sys/4.0.1 | 65
+libsqlite3-sys 0.41.0 | MIT | https://crates.io/crates/libsqlite3-sys/0.41.0 | 66
+linearize 0.1.8 | MIT OR Apache-2.0 | https://crates.io/crates/linearize/0.1.8 | see source
+linearize-derive 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/linearize-derive/0.2.2 | see source
+litemap 0.8.3 | Unicode-3.0 | https://crates.io/crates/litemap/0.8.3 | 59
+lock_api 0.4.14 | MIT OR Apache-2.0 | https://crates.io/crates/lock_api/0.4.14 | 11,67
+log 0.4.35 | MIT OR Apache-2.0 | https://crates.io/crates/log/0.4.35 | 11,17
+lru 0.16.4 | MIT | https://crates.io/crates/lru/0.16.4 | 68
+lru-slab 0.1.3 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/lru-slab/0.1.3 | 40,69,70
+matchers 0.2.0 | MIT | https://crates.io/crates/matchers/0.2.0 | 71
+memchr 2.8.4 | Unlicense OR MIT | https://crates.io/crates/memchr/2.8.4 | 6,7,8
+miniz_oxide 0.9.1 | MIT OR Zlib OR Apache-2.0 | https://crates.io/crates/miniz_oxide/0.9.1 | 72,73,74,75
+mio 1.2.5 | MIT | https://crates.io/crates/mio/1.2.5 | 76
+nu-ansi-term 0.50.3 | MIT | https://crates.io/crates/nu-ansi-term/0.50.3 | 77
+once_cell 1.21.4 | MIT OR Apache-2.0 | https://crates.io/crates/once_cell/1.21.4 | 11,3
+openssl-probe 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/openssl-probe/0.2.2 | 11,23
+option-ext 0.2.0 | MPL-2.0 | https://crates.io/crates/option-ext/0.2.0 | 78
+parking_lot 0.12.5 | MIT OR Apache-2.0 | https://crates.io/crates/parking_lot/0.12.5 | 11,67
+parking_lot_core 0.9.12 | MIT OR Apache-2.0 | https://crates.io/crates/parking_lot_core/0.9.12 | 11,67
+percent-encoding 2.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/percent-encoding/2.3.2 | 11,60
+phf 0.13.1 | MIT | https://crates.io/crates/phf/0.13.1 | 79
+phf_generator 0.13.1 | MIT | https://crates.io/crates/phf_generator/0.13.1 | 79
+phf_macros 0.13.1 | MIT | https://crates.io/crates/phf_macros/0.13.1 | 79
+phf_shared 0.13.1 | MIT | https://crates.io/crates/phf_shared/0.13.1 | 79
+pin-project-lite 0.2.19 | Apache-2.0 OR MIT | https://crates.io/crates/pin-project-lite/0.2.19 | 73,3
+pkg-config 0.3.34 | MIT OR Apache-2.0 | https://crates.io/crates/pkg-config/0.3.34 | 11,23
+potential_utf 0.1.6 | Unicode-3.0 | https://crates.io/crates/potential_utf/0.1.6 | 59
+proc-macro2 1.0.107 | MIT OR Apache-2.0 | https://crates.io/crates/proc-macro2/1.0.107 | 10,3
+procwatch 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+quinn 0.11.12 | MIT OR Apache-2.0 | https://crates.io/crates/quinn/0.11.12 | 40,80
+quinn-proto 0.11.19 | MIT OR Apache-2.0 | https://crates.io/crates/quinn-proto/0.11.19 | 40,80
+quinn-udp 0.5.16 | MIT OR Apache-2.0 | https://crates.io/crates/quinn-udp/0.5.16 | 40,80
+quote 1.0.47 | MIT OR Apache-2.0 | https://crates.io/crates/quote/1.0.47 | 10,3
+rand 0.10.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.10.5 | 81,82,83
+rand 0.8.8 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.8.8 | 84,82,83
+rand 0.9.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.9.5 | 84,82,83
+rand_core 0.10.1 | MIT OR Apache-2.0 | https://crates.io/crates/rand_core/0.10.1 | 85,86,87
+rand_core 0.6.4 | MIT OR Apache-2.0 | https://crates.io/crates/rand_core/0.6.4 | 84,86,83
+rand_core 0.9.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand_core/0.9.5 | 84,86,83
+rand_pcg 0.10.3 | MIT OR Apache-2.0 | https://crates.io/crates/rand_pcg/0.10.3 | 84,86,88
+raw-window-handle 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/raw-window-handle/0.6.2 | 73,89,90
+regex 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 | 11,17
+regex-automata 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 | 11,17
+regex-syntax 0.8.12 | MIT OR Apache-2.0 | https://crates.io/crates/regex-syntax/0.8.12 | 11,17
+reqwest 0.13.6 | MIT OR Apache-2.0 | https://crates.io/crates/reqwest/0.13.6 | 91,92
+ring 0.17.14 | Apache-2.0 AND ISC | https://crates.io/crates/ring/0.17.14 | 93,94,95
+run-on-drop 1.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/run-on-drop/1.0.0 | see source
+rune 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-a11y 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-alloc 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-codecs 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-core 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-cpu-boot 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-dbus 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-deflate 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-devtools 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-edit 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-el 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-font 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-gpu 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-host 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-image 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-jpeg 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-justify 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-layout 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-media-av 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-media-surface 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-motion 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-paint 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-present 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-rand 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-render-core 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-render-fx 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-runtime 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-runtime-a11y 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-runtime-paint 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-shape 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-shell 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-staging 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-svg 0.0.1 | MIT AND BSD-3-Clause | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | 96
+rune-text 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-text-fonts 0.0.1 | MIT AND OFL-1.1 | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-text-raster 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-text-types 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-transfer 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-unicode 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-unix 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-vector 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-vk-ffi 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-wayland 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-webp 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-wgsl 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-wgsl-gpu 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-window 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-x11 0.0.1 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rune-xkb 0.1.0 | MIT | git+https://github.com/anomalyco/rune?rev=4acf278793a62a985f4f877817874e1dc82eda8f#4acf278793a62a985f4f877817874e1dc82eda8f | see source
+rusqlite 0.44.0 | MIT | https://crates.io/crates/rusqlite/0.44.0 | 66
+rustc-hash 2.1.5 | Apache-2.0 OR MIT | https://crates.io/crates/rustc-hash/2.1.5 | 10,3
+rustls 0.23.49 | Apache-2.0 OR ISC OR MIT | https://crates.io/crates/rustls/0.23.49 | 11,56,57
+rustls-native-certs 0.8.5 | Apache-2.0 OR ISC OR MIT | https://crates.io/crates/rustls-native-certs/0.8.5 | 97,11,56,57
+rustls-pki-types 1.16.0 | MIT OR Apache-2.0 | https://crates.io/crates/rustls-pki-types/1.16.0 | 98,99
+rustls-platform-verifier 0.7.1 | MIT OR Apache-2.0 | https://crates.io/crates/rustls-platform-verifier/0.7.1 | 40,100
+rustls-webpki 0.103.17 | ISC | https://crates.io/crates/rustls-webpki/0.103.17 | 101
+scopeguard 1.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/scopeguard/1.2.0 | 11,102
+serde 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde/1.0.230 | 10,3
+serde_core 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde_core/1.0.230 | 10,3
+serde_derive 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde_derive/1.0.230 | 10,3
+serde_json 1.0.157 | MIT OR Apache-2.0 | https://crates.io/crates/serde_json/1.0.157 | 10,3
+serde_path_to_error 0.1.20 | MIT OR Apache-2.0 | https://crates.io/crates/serde_path_to_error/0.1.20 | 10,3
+sharded-slab 0.1.7 | MIT | https://crates.io/crates/sharded-slab/0.1.7 | 103
+shlex 2.0.1 | MIT OR Apache-2.0 | https://crates.io/crates/shlex/2.0.1 | 104,105
+signal-hook-registry 1.4.9 | MIT OR Apache-2.0 | https://crates.io/crates/signal-hook-registry/1.4.9 | 11,106
+simd-adler32 0.3.10 | MIT | https://crates.io/crates/simd-adler32/0.3.10 | 107
+siphasher 1.0.4 | MIT OR Apache-2.0 | https://crates.io/crates/siphasher/1.0.4 | 108,40,109
+sirocco 0.4.3 | MIT OR Apache-2.0 | https://crates.io/crates/sirocco/0.4.3 | 4,110
+slab 0.4.12 | MIT | https://crates.io/crates/slab/0.4.12 | 111
+smallvec 1.16.6 | MIT OR Apache-2.0 | https://crates.io/crates/smallvec/1.16.6 | 11,112
+socket2 0.6.5 | MIT OR Apache-2.0 | https://crates.io/crates/socket2/0.6.5 | 11,23
+spin 0.9.9 | MIT | https://crates.io/crates/spin/0.9.9 | 113
+stable_deref_trait 1.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/stable_deref_trait/1.2.1 | 11,114
+subtle 2.6.1 | BSD-3-Clause | https://crates.io/crates/subtle/2.6.1 | 115
+syn 2.0.119 | MIT OR Apache-2.0 | https://crates.io/crates/syn/2.0.119 | 10,3
+syn 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 | 10,3
+sync_wrapper 1.0.3 | Apache-2.0 | https://crates.io/crates/sync_wrapper/1.0.3 | 73
+synstructure 0.14.0 | MIT | https://crates.io/crates/synstructure/0.14.0 | 116
+thiserror 2.0.21 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror/2.0.21 | 10,3
+thiserror-impl 2.0.21 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror-impl/2.0.21 | 10,3
+thread_local 1.1.10 | MIT OR Apache-2.0 | https://crates.io/crates/thread_local/1.1.10 | 11,67
+tinystr 0.8.5 | Unicode-3.0 | https://crates.io/crates/tinystr/0.8.5 | 59
+tinyvec 1.13.3 | Zlib OR Apache-2.0 OR MIT | https://crates.io/crates/tinyvec/1.13.3 | 40,117,21
+tokio 1.54.2 | MIT | https://crates.io/crates/tokio/1.54.2 | 118
+tokio-macros 2.7.2 | MIT | https://crates.io/crates/tokio-macros/2.7.2 | 119
+tokio-rustls 0.26.6 | MIT OR Apache-2.0 | https://crates.io/crates/tokio-rustls/0.26.6 | 120,121
+tokio-util 0.7.20 | MIT | https://crates.io/crates/tokio-util/0.7.20 | 118
+tower 0.5.3 | MIT | https://crates.io/crates/tower/0.5.3 | 122
+tower-http 0.7.1 | MIT | https://crates.io/crates/tower-http/0.7.1 | 123
+tower-layer 0.3.3 | MIT | https://crates.io/crates/tower-layer/0.3.3 | 122
+tower-service 0.3.3 | MIT | https://crates.io/crates/tower-service/0.3.3 | 122
+tracing 0.1.45 | MIT | https://crates.io/crates/tracing/0.1.45 | 124
+tracing-attributes 0.1.32 | MIT | https://crates.io/crates/tracing-attributes/0.1.32 | 124
+tracing-core 0.1.36 | MIT | https://crates.io/crates/tracing-core/0.1.36 | 124
+tracing-log 0.2.0 | MIT | https://crates.io/crates/tracing-log/0.2.0 | 124
+tracing-subscriber 0.3.24 | MIT | https://crates.io/crates/tracing-subscriber/0.3.24 | 124
+try-lock 0.2.5 | MIT | https://crates.io/crates/try-lock/0.2.5 | 125
+uapi 0.2.14 | MIT OR Apache-2.0 | https://crates.io/crates/uapi/0.2.14 | see source
+uapi-proc 0.0.6 | MIT OR Apache-2.0 | https://crates.io/crates/uapi-proc/0.0.6 | see source
+unicode-ident 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-ident/1.0.27 | 10,3,126
+untrusted 0.9.0 | ISC | https://crates.io/crates/untrusted/0.9.0 | 127
+url 2.5.9 | MIT OR Apache-2.0 | https://crates.io/crates/url/2.5.9 | 11,60
+utf8_iter 1.1.0 | Apache-2.0 OR MIT | https://crates.io/crates/utf8_iter/1.1.0 | 128,40,129
+utf_types 1.0.0 | Apache-2.0 OR MIT | https://crates.io/crates/utf_types/1.0.0 | 130,40,129
+vcpkg 0.2.15 | MIT/Apache-2.0 | https://crates.io/crates/vcpkg/0.2.15 | 11,131
+version_check 0.9.5 | MIT/Apache-2.0 | https://crates.io/crates/version_check/0.9.5 | 11,132
+want 0.3.2 | MIT | https://crates.io/crates/want/0.3.2 | 133
+wl-proxy 0.1.4 | MIT OR Apache-2.0 | https://crates.io/crates/wl-proxy/0.1.4 | 11,134
+writeable 0.6.4 | Unicode-3.0 | https://crates.io/crates/writeable/0.6.4 | 59
+yoke 0.8.4 | Unicode-3.0 | https://crates.io/crates/yoke/0.8.4 | 59
+yoke-derive 0.8.4 | Unicode-3.0 | https://crates.io/crates/yoke-derive/0.8.4 | 59
+zerofrom 0.1.8 | Unicode-3.0 | https://crates.io/crates/zerofrom/0.1.8 | 59
+zerofrom-derive 0.1.8 | Unicode-3.0 | https://crates.io/crates/zerofrom-derive/0.1.8 | 59
+zeroize 1.9.2 | Apache-2.0 OR MIT | https://crates.io/crates/zeroize/1.9.2 | 40,135
+zerotrie 0.2.5 | Unicode-3.0 | https://crates.io/crates/zerotrie/0.2.5 | 59
+zerovec 0.11.9 | Unicode-3.0 | https://crates.io/crates/zerovec/0.11.9 | 59
+zerovec-derive 0.11.7 | Unicode-3.0 | https://crates.io/crates/zerovec-derive/0.11.7 | 59
+zlib-rs 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 | 136
+zmij 1.0.23 | MIT | https://crates.io/crates/zmij/1.0.23 | 3

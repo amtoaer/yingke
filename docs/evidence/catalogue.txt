@@ -1,0 +1,20 @@
+home items=27 banners=4 genres=0 more=false
+cover bytes=Ok(171416)
+banner bytes=Ok(1304744)
+category items=24 banners=0 genres=25 more=true
+search unavailable 内容服务暂不可用（HTTP 444）
+detail items=1 banners=0 genres=0 more=false
+  total=79 listed=Some(3) public_links=3 people=20 group=true player=Ok(Availability { protected: Some(true), slots: 3 })
+  related=10 same_group=true
+actor items=47 banners=0 genres=0 more=false
+detail items=1 banners=0 genres=0 more=false
+  total=100 listed=Some(3) public_links=3 people=21 group=true player=Ok(Availability { protected: Some(true), slots: 3 })
+  related=15 same_group=true
+hot-drama items=20 banners=0 genres=0 more=true
+new-drama items=20 banners=0 genres=0 more=true
+prestige-drama items=20 banners=0 genres=0 more=true
+hot-search-drama items=20 banners=0 genres=0 more=true
+hot-real-drama items=20 banners=0 genres=0 more=true
+hot-comic-drama items=20 banners=0 genres=0 more=true
+hot-ai-drama items=20 banners=0 genres=0 more=true
+search page HTTP 200 series links 0

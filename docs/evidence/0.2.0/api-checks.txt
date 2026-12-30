@@ -1,0 +1,22 @@
+PASS search {'actor': False, 'actors': 0, 'genres': 1, 'items': 1, 'more': False, 'ok': True}
+PASS search {'actor': False, 'actors': 0, 'genres': 1, 'items': 0, 'more': False, 'ok': True}
+PASS search {'code': 'RATE_LIMITED', 'ok': False}
+PASS catalog {'actor': False, 'actors': 0, 'genres': 1, 'items': 4, 'more': True, 'ok': True}
+PASS hot {'actor': False, 'actors': 0, 'genres': 1, 'items': 4, 'more': True, 'ok': True}
+PASS stars {'actor': False, 'actors': 6, 'genres': 0, 'items': 0, 'more': False, 'ok': True}
+PASS actor {'actor': True, 'actors': 2, 'genres': 0, 'items': 4, 'more': False, 'ok': True}
+PASS series {'cast': 3, 'first_numbers': [1, 2, 3, 4, 5, 6], 'listed': 6, 'ok': True, 'total': 6}
+PASS comments {'count': 18, 'episode': 4, 'ok': True, 'partial': False, 'truncated': False}
+PASS play {'checked': 'mp4_init', 'episode': 4, 'height': 720, 'ok': True, 'quality': 720, 'refreshed': True, 'seconds': 24.0, 'width': 1280}
+PASS play {'code': 'PROTECTED', 'ok': False}
+PASS play {'code': 'AUTH_REQUIRED', 'ok': False}
+PASS play {'code': 'RATE_LIMITED', 'ok': False}
+PASS play {'code': 'UNAVAILABLE', 'ok': False}
+PASS play {'code': 'EXPIRED', 'ok': False}
+PASS play {'code': 'INVALID_RESPONSE', 'ok': False}
+PASS play {'code': 'PROTECTED', 'ok': False}
+PASS play {'checked': 'mp4_init', 'episode': 1, 'height': 720, 'ok': True, 'quality': 720, 'refreshed': True, 'seconds': 24.0, 'width': 1280}
+PASS 18 business contract checks, local fixture only
+PASS series {'cast': 0, 'first_numbers': [1, 4], 'listed': 2, 'ok': True, 'total': 4}
+PASS play {'checked': 'mp4_init', 'episode': 4, 'height': 720, 'ok': True, 'quality': 720, 'refreshed': False, 'seconds': 24.0, 'width': 1280}
+PASS 2 handbook responses, compiled Rust checker and local media

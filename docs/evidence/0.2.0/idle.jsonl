@@ -1,0 +1,3 @@
+{"label": "idle", "elapsed": 0.0, "components": 1, "fds": 55, "parent_fds": 55, "cpu_s": 3.76, "rss_mib": 275.6, "gpu_process_mib": 36, "gpu_total_mib": 1280, "board_watts": 21.79}
+{"label": "idle", "elapsed": 30.1, "components": 1, "fds": 55, "parent_fds": 55, "cpu_s": 3.76, "rss_mib": 275.6, "gpu_process_mib": 36, "gpu_total_mib": 1280, "board_watts": 21.47, "cpu_pct": 0.0}
+{"label": "idle", "elapsed": 60.0, "components": 1, "fds": 55, "parent_fds": 55, "cpu_s": 3.76, "rss_mib": 275.6, "gpu_process_mib": 36, "gpu_total_mib": 1275, "board_watts": 21.6, "cpu_pct": 0.0}

@@ -1,0 +1,20 @@
+[prior build · remote episode 4]
+player open session=1 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=3 surface=(0, 0) first_frame_ms=0
+player error session=1 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=575 surface=(0, 0) first_frame_ms=0
+worker error Some("mpv -13 · loading failed")
+player close session=1 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=575 surface=(0, 0) first_frame_ms=0
+player open session=2 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=独立窗口 drops=0 frames=0 elapsed_ms=1 surface=(0, 0) first_frame_ms=0
+player error session=2 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=独立窗口 drops=0 frames=0 elapsed_ms=582 surface=(0, 0) first_frame_ms=0
+worker error Some("mpv -13 · loading failed")
+player close session=2 ep=4 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=独立窗口 drops=0 frames=0 elapsed_ms=582 surface=(0, 0) first_frame_ms=0
+
+[manual observation · follow-up public range check, 2026-12-30 06:36:11 CST]
+HTTP 429, Retry-After 600 seconds
+
+[final build · isolated HTTP 429 test]
+PASS no watch progress for rejected source
+player open session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=113 surface=(0, 0) first_frame_ms=0
+player error session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1193 surface=(0, 0) first_frame_ms=0
+worker error Some("片源加载失败，请检查文件或网络，稍后重试")
+player close session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1193 surface=(0, 0) first_frame_ms=0
+PASS HTTP 429, one request, no automatic window retry

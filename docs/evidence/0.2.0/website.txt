@@ -1,0 +1,72 @@
+[public/public-ui]  external_opens=0
+source=Website entries=27 actors=0 more=false episodes=0
+source=Website entries=1 actors=0 more=false episodes=3
+display init wait_ms=0 import_formats=28
+stream source=hongguo-public session=1 ep=1 size=360x640 duration=213.674 refreshed=false quality=0
+player open session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=10 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=159 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1160 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=2167 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=3181 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=213.673 audio=none pause=false decoder= pix= size=360x640 path=准备中 drops=0 frames=0 elapsed_ms=4200 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.040 duration=213.673 audio=0.001 pause=false decoder=nvdec pix=cuda size=360x640 path=准备中 drops=0 frames=3 elapsed_ms=5223 surface=(0, 0) first_frame_ms=4935
+player tick session=1 ep=1 pos=1.000 duration=213.673 audio=0.962 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=28 elapsed_ms=6224 surface=(14, 14) first_frame_ms=4935
+player tick session=1 ep=1 pos=1.240 duration=213.673 audio=1.202 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=33 elapsed_ms=7229 surface=(64, 64) first_frame_ms=4935
+player tick session=1 ep=1 pos=1.240 duration=213.673 audio=1.202 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=33 elapsed_ms=8233 surface=(64, 64) first_frame_ms=4935
+player tick session=1 ep=1 pos=93.600 duration=213.673 audio=93.415 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=34 elapsed_ms=9234 surface=(76, 76) first_frame_ms=4935
+player tick session=1 ep=1 pos=94.120 duration=213.673 audio=94.083 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=50 elapsed_ms=10235 surface=(96, 96) first_frame_ms=4935
+player tick session=1 ep=1 pos=95.280 duration=213.673 audio=95.237 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=75 elapsed_ms=11239 surface=(126, 126) first_frame_ms=4935
+player tick session=1 ep=1 pos=96.240 duration=213.673 audio=96.203 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=100 elapsed_ms=12240 surface=(155, 155) first_frame_ms=4935
+player tick session=1 ep=1 pos=97.200 duration=213.673 audio=97.163 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=125 elapsed_ms=13241 surface=(207, 207) first_frame_ms=4935
+player tick session=1 ep=1 pos=97.680 duration=213.673 audio=97.647 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=141 elapsed_ms=14242 surface=(243, 243) first_frame_ms=4935
+player quit session=1 ep=1 pos=97.680 duration=213.673 audio=97.647 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=141 elapsed_ms=14901 surface=(243, 243) first_frame_ms=4935
+
+[public/public-resume]  external_opens=0
+source=Website entries=1 actors=0 more=false episodes=3
+display init wait_ms=0 import_formats=28
+stream source=hongguo-public session=1 ep=1 size=360x640 duration=213.674 refreshed=false quality=0
+player open session=1 ep=1 pos=97.680 duration=0.000 audio=none pause=true decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=97.680 duration=0.000 audio=none pause=true decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=143 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=97.680 duration=0.000 audio=none pause=true decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1147 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=97.680 duration=0.000 audio=none pause=true decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=2148 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=97.680 duration=213.673 audio=none pause=true decoder= pix= size=360x640 path=准备中 drops=0 frames=0 elapsed_ms=3149 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=97.680 duration=213.673 audio=97.680 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=2 elapsed_ms=4150 surface=(1, 1) first_frame_ms=4039
+player tick session=1 ep=1 pos=97.680 duration=213.673 audio=97.680 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=2 elapsed_ms=5156 surface=(1, 1) first_frame_ms=4039
+player quit session=1 ep=1 pos=97.680 duration=213.673 audio=97.680 pause=true decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=2 elapsed_ms=5360 surface=(1, 1) first_frame_ms=4039
+
+[missing/public-missing]  external_opens=0
+source=Website entries=1 actors=0 more=false episodes=3
+requested episode unavailable ep=4 listed=3
+
+[end/public-end]  external_opens=0
+source=Website entries=1 actors=0 more=false episodes=3
+display init wait_ms=0 import_formats=28
+stream source=hongguo-public session=1 ep=1 size=360x640 duration=213.674 refreshed=false quality=0
+player open session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=70 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=71 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=1071 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=2072 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=3072 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=4074 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=5075 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=0.000 audio=none pause=false decoder= pix= size=0x0 path=准备中 drops=0 frames=0 elapsed_ms=6080 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=213.673 audio=none pause=false decoder= pix= size=360x640 path=准备中 drops=0 frames=0 elapsed_ms=7097 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=213.673 audio=none pause=false decoder= pix= size=360x640 path=准备中 drops=0 frames=0 elapsed_ms=8130 surface=(0, 0) first_frame_ms=0
+player tick session=1 ep=1 pos=0.000 duration=213.673 audio=none pause=false decoder= pix= size=360x640 path=准备中 drops=0 frames=1 elapsed_ms=9160 surface=(0, 0) first_frame_ms=9030
+player tick session=1 ep=1 pos=0.720 duration=213.673 audio=0.701 pause=false decoder=nvdec pix=cuda size=360x640 path=准备中 drops=0 frames=23 elapsed_ms=10161 surface=(0, 0) first_frame_ms=9030
+player tick session=1 ep=1 pos=1.880 duration=213.673 audio=1.857 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=48 elapsed_ms=11189 surface=(19, 19) first_frame_ms=9030
+player tick session=1 ep=1 pos=2.800 duration=213.673 audio=2.765 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=73 elapsed_ms=12191 surface=(49, 49) first_frame_ms=9030
+player tick session=1 ep=1 pos=204.840 duration=213.673 audio=204.802 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=98 elapsed_ms=13192 surface=(80, 80) first_frame_ms=9030
+player tick session=1 ep=1 pos=205.800 duration=213.673 audio=205.763 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=123 elapsed_ms=14194 surface=(109, 109) first_frame_ms=9030
+player tick session=1 ep=1 pos=206.760 duration=213.673 audio=206.723 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=148 elapsed_ms=15201 surface=(138, 138) first_frame_ms=9030
+player tick session=1 ep=1 pos=207.720 duration=213.673 audio=207.683 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=173 elapsed_ms=16202 surface=(167, 167) first_frame_ms=9030
+player tick session=1 ep=1 pos=208.680 duration=213.673 audio=208.643 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=198 elapsed_ms=17202 surface=(196, 196) first_frame_ms=9030
+player tick session=1 ep=1 pos=209.880 duration=213.673 audio=209.843 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=223 elapsed_ms=18204 surface=(226, 226) first_frame_ms=9030
+player tick session=1 ep=1 pos=210.840 duration=213.673 audio=210.792 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=249 elapsed_ms=19207 surface=(255, 255) first_frame_ms=9030
+player tick session=1 ep=1 pos=211.800 duration=213.673 audio=211.763 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=274 elapsed_ms=20225 surface=(285, 285) first_frame_ms=9030
+player tick session=1 ep=1 pos=212.760 duration=213.673 audio=212.723 pause=false decoder=nvdec pix=cuda size=360x640 path=Direct drops=0 frames=299 elapsed_ms=21225 surface=(314, 314) first_frame_ms=9030
+player eof session=1 ep=1 pos=213.480 duration=213.673 audio=none pause=false decoder= pix=cuda size=0x0 path=Direct drops=0 frames=316 elapsed_ms=21905 surface=(335, 335) first_frame_ms=9030
+player close session=1 ep=1 pos=213.480 duration=213.673 audio=none pause=false decoder= pix=cuda size=0x0 path=Direct drops=0 frames=316 elapsed_ms=21905 surface=(335, 335) first_frame_ms=9030
+display init wait_ms=7 import_formats=28
+stream unavailable session=2 ep=2 此片源需要官方播放器
+

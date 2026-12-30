@@ -1,0 +1,9 @@
+NVIDIA GeForce RTX 4070 Ti SUPER, 620.85.02
+7.4.0-6-cachyos x86_64
+glibc 2.44+r95+ga19add984c22-2
+mpv 1:0.42.0-4.1
+niri-grid-v3 26.12-1
+fcitx5 5.1.25-1.1
+libcrypto-awslc 5.19.0-1.1
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo 1.99.1 (5f94df478 2026-08-27)

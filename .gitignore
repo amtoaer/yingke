@@ -1,0 +1,11 @@
+/target
+/dist
+/out
+*.log
+*.sqlite*
+.env*
+/.cache
+/.tmp
+*.swp
+__pycache__/
+*.pyc

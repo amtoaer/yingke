@@ -1,0 +1,4 @@
+PASS fourth fixture episode after graphical selection, picture and audio clocks (11.625, 11.586, 19.0) (14.583, 14.547, 92.0)
+PASS episode 4 saved/resumed 10.875 10.875
+database [(0, 24.0, 1), (1, 1.0, 0), (3, 15.29, 0)]
+PASS controlled fixture only full {'series': 7, 'play': 9, 'play 4': 4, 'quality auto': 6, 'media': 12, 'item 4-2': 2, 'range': 12, 'danmaku': 5, 'item 4-3': 3, 'play 1': 1, 'item 1-1': 2, 'play 2': 1, 'item 2-1': 2, 'play 3': 1, 'play 5': 1, 'play 6': 1, 'search': 1, 'item 4-4': 3, 'actors': 3, 'catalog': 3}

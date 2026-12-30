@@ -1,0 +1,111 @@
+PASS schema
+PASS api
+PASS business
+PASS preferences
+PASS public
+PASS web
+PASS bind
+PASS worker
+PASS smoke
+PASS https
+PASS denied
+PASS drag
+PASS crash
+PASS seasons
+PASS ime
+PASS nested
+PASS switch
+PASS scale
+PASS idle
+PASS nh
+PASS nv
+
+[unit]
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[schema]
+PASS 8 OpenAPI operations, typed parameters and synthetic responses
+
+[source]
+PASS in-process Rust source, 2/4 listed, no jump, timed comment, AUTH_REQUIRED
+
+[public]
+PASS public website first episode, saved 97.68 resumed 97.68
+PASS website did not list episode 4
+PASS public EOF, episode 2 unavailable, no browser or second mpv launched
+
+[web]
+PASS favorites
+PASS saved theme, Chinese keyword, favorite
+
+[bind]
+PASS saved link to test playlist, no playback on association
+PASS file chooser returned test playlist
+PASS own episode linked to public record, saved 6.917 first Direct 6.917
+PASS cached public detail, own media, episode 2 after restart without external opener
+
+[preferences]
+PASS kept position and pause, 1080p requested and 720p offered, auto-next off
+PASS controlled fixture only preferences {'series': 2, 'play': 4, 'play 4': 3, 'quality auto': 2, 'media': 7, 'item 4-2': 2, 'range': 7, 'danmaku': 3, 'quality 1080p': 2, 'item 4-3': 3, 'play 1': 1, 'item 1-1': 2}
+
+[worker]
+clock 0.542 audio 0.499
+clock 11.042 audio 11.0
+clock 6.792 audio 6.75
+clock 11.042 audio 11.0
+PASS load audio pause seek volume speed restart stale-stop EOF exit
+clock 0.542 audio 0.499
+clock 11.042 audio 11.0
+clock 6.792 audio 6.75
+clock 11.042 audio 11.0
+PASS load audio pause seek volume speed restart stale-stop EOF exit
+PASS own HTTPS sample, requests 3 range 3
+
+[smoke]
+PASS EOF to episode 2, exit and reopen [(0, 24.0, 1), (1, 12.416666, 0)] saved 12.417 first Direct 12.417
+
+[https]
+PASS EOF to episode 2, exit and reopen [(0, 24.0, 1), (1, 13.166666, 0)] saved 13.167 first Direct 13.167
+PASS HTTPS playlist with rotating query, EOF and resume, URL query absent from SQLite
+PASS own HTTPS sample, requests 4 range 4
+
+[denied]
+PASS no watch progress for rejected source
+PASS HTTP 429, one request, no automatic window retry
+
+[drag]
+PASS pointer seek while paused 16.958333
+
+[seasons]
+PASS S02 E04, series root on restart, saved 12.916666 first paused Direct 12.917
+
+[ime]
+PASS Fcitx5 Pinyin preedit and commit to search
+
+[nested]
+exit 0
+
+[switch]
+parent_fds first, last, min, max 71 71 71 71
+fds first, last, min, max 208 208 208 208
+PASS 20 episode switches, resizes and seeks, bounded descriptor count
+
+[scale]
+Scale 1, logical 1280x800, headless mode 1280x800
+PASS scale 100 % Direct, seconds and frames (11.409, 164)
+Scale 1.25, logical 1280x800, headless mode 1600x1000
+PASS scale 125 % Direct, seconds and frames (22.277, 309)
+Scale 1.5, logical 1280x800, headless mode 1920x1200
+PASS scale 150 % Direct, seconds and frames (33.595, 456)
+Scale 2, logical 1280x800, headless mode 2560x1600
+PASS scale 200 % Direct, seconds and frames (45.42, 625)
+
+[ime]
+PASS Fcitx5 Pinyin preedit and commit to search

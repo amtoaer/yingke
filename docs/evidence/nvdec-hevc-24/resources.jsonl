@@ -1,0 +1,2 @@
+{"label": "soak", "elapsed": 0.0, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 4.91, "rss_mib": 985.82, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 23.4}
+{"label": "soak", "elapsed": 24.0, "components": 2, "fds": 208, "parent_fds": 71, "cpu_s": 6.65, "rss_mib": 973.42, "gpu_process_mib": 639, "gpu_total_mib": 2235, "board_watts": 23.11, "cpu_pct": 7.25}

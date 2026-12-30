@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Source tree or standalone dev kit. Every mode runs under the shared CPU limit.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=.
+if [[ -x dist/yingke && -x dist/yingke-check ]]; then dir=dist; fi
+if [[ ! -x $dir/yingke-check || ! -x $dir/yingke ]]; then
+    echo "需要先运行 ./scripts/quiet scripts/release，或直接使用联调包。" >&2
+    exit 2
+fi
+case "${1:-test}" in
+  test) exec ./scripts/quiet python3 -B tests/contract.py "$dir/yingke-check" check ;;
+  demo) exec ./scripts/quiet python3 -B tests/contract.py "$dir/yingke" demo ;;
+  gui)
+    export TEST_DIR=${TEST_DIR:-"$PWD/target/business-$(date +%s)"}
+    echo "测试输出在 $TEST_DIR"
+    exec ./scripts/quiet python3 -B tests/contract.py "$dir/yingke" full
+    ;;
+  check) shift; exec ./scripts/quiet "$dir/yingke-check" "$@" ;;
+  *) echo "用法  ./scripts/integration [test | demo | gui | check ROOT OP ...]" >&2; exit 2 ;;
+esac
