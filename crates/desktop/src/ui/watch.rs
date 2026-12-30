@@ -8,10 +8,10 @@ use crate::{
     theme::{self, MEDIA},
 };
 use rune::{
-    DoubleTapRecognizer, El, RecognizerOutput, ScrollSpec, SurfaceFit, TapRecognizer, Tx, col, el,
-    row,
+    Cursor, Cx, DoubleTapRecognizer, El, Phase, RecognizerOutput, ScrollSpec, SharedWindowSpec,
+    SurfaceFit, TapRecognizer, Tx, WindowOptions, col, el, row,
 };
-use yingke_core::{Show, ipc::VideoOutput};
+use yingke_core::Show;
 
 fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
     let pad = if narrow { 14. } else { 21. };
@@ -164,6 +164,151 @@ fn overlay(mut video: El, s: &S) -> El {
     }
     video
 }
+
+fn pip_size((w, h): (u32, u32), long_edge: f32) -> Option<(f32, f32)> {
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let scale = long_edge / w.max(h) as f32;
+    Some((
+        (w as f32 * scale).round().max(1.),
+        (h as f32 * scale).round().max(1.),
+    ))
+}
+
+fn initial_pip_size(s: &S) -> Option<(f32, f32)> {
+    s.player.embedded()?;
+    pip_size(s.player.clock.size, 480.)
+}
+
+pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
+    if let Some(window) = &s.pip {
+        window.close();
+        return;
+    }
+    let Some(size) = initial_pip_size(s) else {
+        return;
+    };
+    if s.full.get() {
+        tx.set_full_screen(false);
+    }
+    s.player.panel = None;
+    s.player.danmaku.hide();
+    let spec = SharedWindowSpec::new(crate::PIP_WINDOW, "映刻 · 小窗播放", size, pip_view)
+        .options(
+            WindowOptions::default()
+                .borderless(true)
+                .always_on_top(true)
+                .resizable(false),
+        )
+        .min_size((0., 0.))
+        .aspect_ratio(size)
+        .on_key(crate::on_key)
+        .on_open_failed(|s, _, _| s.notify("无法打开小窗"))
+        .on_close(|s, _| {
+            if s.pip.take().is_some() {
+                s.player.show();
+                s.load_comments(false);
+            }
+        });
+    s.pip = Some(tx.open_shared_window(spec));
+}
+
+fn pip_view(s: &S, cx: &mut Cx<S>) -> El {
+    let (w, h) = cx.window_size();
+    let body = el()
+        .size(w, h)
+        .fill(MEDIA.background)
+        .window_drag_only()
+        .on_secondary_press(|_: &mut S, _, tx| tx.close_window());
+    let mut body = video(body, s, w, h, true);
+    let bands = |length: f32| {
+        let edge = 8.0_f32.min(length / 3.);
+        [
+            (0., edge, -1),
+            (edge, length - 2. * edge, 0),
+            (length - edge, edge, 1),
+        ]
+    };
+    for (x, width, sx) in bands(w) {
+        for (y, height, sy) in bands(h) {
+            let cursor = match (sx, sy) {
+                (0, 0) => continue,
+                (0, _) => Cursor::ResizeNs,
+                (_, 0) => Cursor::ResizeEw,
+                _ if sx == sy => Cursor::ResizeNwse,
+                _ => Cursor::ResizeNesw,
+            };
+            let grip = el()
+                .absolute(x, y)
+                .size(width, height)
+                .cursor(cursor)
+                .on_drag(move |s: &mut S, d, tx| {
+                    if d.phase == Phase::Down {
+                        d.data = w.max(h);
+                        return;
+                    }
+                    let (vw, vh) = s.player.clock.size;
+                    if vw == 0 || vh == 0 {
+                        return;
+                    }
+                    let length = if d.cancelled() {
+                        d.data
+                    } else {
+                        let (vx, vy) = (sx as f32 * vw as f32, sy as f32 * vh as f32);
+                        let delta = (d.dx * vx + d.dy * vy) / (vx * vx + vy * vy);
+                        (d.data + delta * vw.max(vh) as f32).max(160.)
+                    };
+                    if let Some(size) = pip_size((vw, vh), length) {
+                        tx.resize_window_instant(size);
+                    }
+                });
+            body = body.child(grip);
+        }
+    }
+    body
+}
+
+fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
+    let p = &s.player;
+    let Some(worker) = p.embedded() else {
+        return body;
+    };
+    let fit = if !pip && s.settings().fill {
+        SurfaceFit::Fill
+    } else {
+        SurfaceFit::Fit
+    };
+    let (vw, vh) = p.clock.size;
+    let display = el()
+        .absolute(0., 0.)
+        .size(w, h)
+        .key(format!("surface-{}-{vw}-{vh}", p.clock.id))
+        .native_surface(&worker.screen, fit)
+        .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
+            if pip {
+                if let Some(size) = pip_size((vw, vh), w.max(h))
+                    && size != (w.round(), h.round())
+                {
+                    tx.set_window_aspect_ratio(Some(size));
+                    tx.resize_window_instant(size);
+                }
+            } else {
+                s.player.danmaku.resize(w, h);
+            }
+            tx.request_poll();
+            let scale = tx.scale();
+            let (x, y) = if vw > 0 && vh > 0 {
+                let ratio = (w / vw as f32).min(h / vh as f32);
+                (vw as f32 * ratio, vh as f32 * ratio)
+            } else {
+                (w, h)
+            };
+            s.player.resize(x, y, scale);
+        });
+    body.child(display)
+}
+
 pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) -> El {
     let p = &s.player;
     let c = &p.clock;
@@ -190,37 +335,9 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
         .fill(MEDIA.background)
         .clip_rounded(0.)
         .on_pointer_move_local(|s: &mut S, _, _| s.player.show());
-    if let Some(worker) = &p.worker
-        && worker.output == VideoOutput::Embed
-    {
-        let fit = if s.settings().fill {
-            SurfaceFit::Fill
-        } else {
-            SurfaceFit::Fit
-        };
-        let (vw, vh) = c.size;
-        let display = el()
-            .absolute(0., 0.)
-            .size(w, h)
-            .key(format!("surface-{}-{vw}-{vh}", c.id))
-            .native_surface(&worker.screen, fit)
-            .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
-                s.player.danmaku.resize(w, h);
-                tx.request_poll();
-                let scale = tx.scale();
-                let (x, y) = if vw > 0 && vh > 0 {
-                    let ratio = (w / vw as f32).min(h / vh as f32);
-                    (vw as f32 * ratio, vh as f32 * ratio)
-                } else {
-                    (w, h)
-                };
-                s.player.resize(x, y, scale);
-            });
-        body = body.child(display);
-    }
     let detached = p.detached();
-    if !detached {
-        body = overlay(body, s)
+    if s.pip.is_none() && !detached {
+        body = overlay(video(body, s, w, h, false), s)
     }
     let gestures = el()
         .key(format!("stage-input-{}", c.id))
@@ -243,12 +360,12 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
             },
             |s: &mut S, event, tx| match event.output {
                 RecognizerOutput::Tap { .. } => s.toggle_play(),
-                RecognizerOutput::DoubleTap { .. } => tx.toggle_full_screen(),
+                RecognizerOutput::DoubleTap { .. } => crate::toggle_full_screen(s, tx),
                 _ => {}
             },
         );
     body = body.child(gestures);
-    if c.ended || c.failed.is_some() || !c.loaded || detached {
+    if c.ended || c.failed.is_some() || !c.loaded || detached || s.pip.is_some() {
         let msg = if c.ended {
             "本集已播完"
         } else if let Some(e) = &c.failed {
@@ -257,6 +374,8 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
             "正在检查本集片源…"
         } else if detached {
             "画面正在独立窗口中播放"
+        } else if s.pip.is_some() {
+            "正在小窗播放"
         } else {
             "正在打开视频…"
         };
@@ -331,4 +450,17 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
         ))
     }
     root
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pip_size;
+
+    #[test]
+    fn pip_fits_the_long_edge_to_the_current_video() {
+        assert_eq!(pip_size((0, 0), 480.), None);
+        assert_eq!(pip_size((1280, 720), 480.), Some((480., 270.)));
+        assert_eq!(pip_size((1080, 1920), 640.), Some((360., 640.)));
+        assert_eq!(pip_size((720, 720), 320.), Some((320., 320.)));
+    }
 }

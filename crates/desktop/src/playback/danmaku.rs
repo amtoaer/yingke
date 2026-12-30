@@ -94,6 +94,12 @@ impl Danmaku {
         self.size = (width, height);
     }
 
+    pub fn hide(&mut self) {
+        self.resize(0., 0.);
+        self.visible.clear();
+        self.next = None;
+    }
+
     pub fn tick(
         &mut self,
         now: f64,

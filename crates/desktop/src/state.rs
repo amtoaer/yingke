@@ -8,7 +8,7 @@ use crate::{
 };
 pub use navigation::Route;
 use options::{Options, Watch};
-use rune::{TextEdit, Tx, Waker};
+use rune::{TextEdit, Tx, Waker, WindowHandle};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -52,6 +52,7 @@ pub struct State {
     pub sort: bool,
     pub alert: Option<(String, Instant)>,
     pub player: Player,
+    pub pip: Option<WindowHandle>,
     pub awake: bool,
     pub full: std::cell::Cell<bool>,
 }
@@ -111,6 +112,7 @@ impl State {
             sort: false,
             alert: None,
             player: Player::default(),
+            pip: None,
             awake: false,
             full: std::cell::Cell::new(false),
         }
@@ -310,7 +312,18 @@ impl State {
         if self.route == Route::Player {
             redraw |= self.poll_player(now, tx)
         }
-        let awake = self.route == Route::Player && self.player.playing();
+        let playing = self.route == Route::Player && self.player.playing();
+        if let Some(window) = &self.pip {
+            if self.player.clock.ended
+                || self.player.clock.failed.is_some()
+                || self.player.detached()
+            {
+                window.close();
+            } else if window.keeps_awake() != playing {
+                window.set_keep_awake(playing);
+            }
+        }
+        let awake = playing && self.pip.is_none();
         if awake != self.awake {
             tx.set_keep_awake(awake);
             self.awake = awake;

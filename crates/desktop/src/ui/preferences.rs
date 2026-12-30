@@ -3,11 +3,12 @@ use crate::icons::{APPEARANCE, KEYS};
 use rune::{El, col, el, row};
 use yingke_core::{Settings, ipc::Decoder};
 
-pub(super) const HELP: [(&str, &str); 15] = [
+pub(super) const HELP: [(&str, &str); 16] = [
     ("搜索短剧", "Ctrl K"),
     ("设置", "Ctrl ,"),
     ("全屏", "F11 / F"),
     ("播放或暂停", "空格 / K"),
+    ("切换小窗播放", "W"),
     ("快退或快进 5 秒", "← / →"),
     ("调节音量", "↑ / ↓"),
     ("静音", "M"),

@@ -13,24 +13,37 @@ use state::{Route, State};
 
 const APP_ID: &str = "io.github.amtoaer.Yingke";
 
+const PIP_WINDOW: &str = "pip";
+
+fn toggle_full_screen(s: &mut State, tx: &mut Tx) {
+    if let Some(window) = &s.pip {
+        window.close();
+        tx.in_window("main", |tx| tx.set_full_screen(true));
+    } else {
+        tx.toggle_full_screen();
+    }
+}
+
 fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     use Key::*;
     let playing = s.route == Route::Player;
+    let pip = tx.window_key() == Some(PIP_WINDOW);
     match &event.key {
         Command('q') => tx.quit(),
         Command('w') => {
-            if s.close_request(tx) == CloseResponse::Close {
+            if pip || s.close_request(tx) == CloseResponse::Close {
                 tx.close_window()
             }
         }
-        Command('k') => {
+        Command('k') if !pip => {
             if playing {
                 s.previous();
             }
             tx.focus_when_shown("search", true);
         }
         Command(',') => s.go(Route::Settings),
-        Function(11) => tx.toggle_full_screen(),
+        Function(11) => toggle_full_screen(s, tx),
+        Escape | BrowserBack if pip => tx.close_window(),
         BrowserBack => s.previous(),
         BrowserForward => s.next(),
         Escape => {
@@ -40,6 +53,8 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
                 s.delete_all = false;
                 tx.blur();
             } else if playing && s.player.panel.take().is_some() {
+            } else if let Some(window) = &s.pip {
+                window.close();
             } else if s.full.get() {
                 tx.set_full_screen(false);
             } else {
@@ -71,12 +86,13 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         Text(v) => match v.to_ascii_lowercase().as_str() {
             " " | "k" => s.toggle_play(),
             "m" => s.mute(),
-            "d" => s.danmaku(),
-            "f" => tx.toggle_full_screen(),
+            "w" => ui::toggle_pip(s, tx),
+            "d" if s.pip.is_none() => s.danmaku(),
+            "f" => toggle_full_screen(s, tx),
             "n" => s.step(1),
             "p" => s.step(-1),
-            "i" => s.player.menu(Panel::Info),
-            "?" => s.player.menu(Panel::Keys),
+            "i" if !pip => s.player.menu(Panel::Info),
+            "?" if !pip => s.player.menu(Panel::Keys),
             "0" => s.seek(0.),
             "[" | "]" => {
                 s.speed(s.settings().speed + if v == "[" { -0.25 } else { 0.25 });

@@ -14,6 +14,7 @@ use rune::{
     Color, Cursor, Cx, El, Icon, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
     tok::TextStyle,
 };
+pub use watch::toggle_pip;
 
 type T = &'static Palette;
 fn label(s: impl AsRef<str>, n: f32, b: f32, c: Color) -> El {

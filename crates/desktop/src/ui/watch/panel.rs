@@ -5,10 +5,7 @@ use crate::{
     ui::{S, T, btn, button, chip, hint, label, preferences, space, sub},
 };
 use rune::{El, ScrollSpec, col, el, row};
-use yingke_core::{
-    Settings,
-    ipc::{Decoder, VideoOutput},
-};
+use yingke_core::{Settings, ipc::Decoder};
 
 pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
     let p = &s.player;
@@ -68,14 +65,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
                 None,
                 "切换视频窗口",
                 false,
-                |s, _| {
-                    let embedded = s
-                        .player
-                        .worker
-                        .as_ref()
-                        .is_some_and(|w| w.output == VideoOutput::Embed);
-                    s.restart(embedded, false)
-                },
+                |s, _| s.restart(s.player.embedded().is_some(), false),
             ));
             ("播放信息", content)
         }

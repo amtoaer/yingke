@@ -359,6 +359,9 @@ impl State {
         self.stop_player();
     }
     pub fn stop_player(&mut self) {
+        if let Some(window) = self.pip.take() {
+            window.close();
+        }
         drop(self.finish_session());
     }
     pub(super) fn finish_session(&mut self) -> Option<Worker> {

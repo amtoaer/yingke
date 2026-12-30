@@ -5,6 +5,7 @@ use super::{
     sleep,
 };
 use anyhow::{Result, ensure};
+use serde_json::Value;
 use std::time::Instant;
 
 fn resume(desktop: &Desktop, ep: u32, saved: f64) -> Result<()> {
@@ -214,5 +215,88 @@ fn playback_keys() -> Result<()> {
     assert!(settings.muted && !settings.comments);
     assert_eq!(settings.volume, 60.);
     assert_eq!(settings.speed, 1.25);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires headless Sway and grim"]
+fn picture_in_picture() -> Result<()> {
+    fn pip(node: &Value) -> Option<&Value> {
+        if node["name"] == "映刻 · 小窗播放" {
+            return Some(node);
+        }
+        ["nodes", "floating_nodes"]
+            .into_iter()
+            .flat_map(|key| node[key].as_array().into_iter().flatten())
+            .find_map(pip)
+    }
+
+    let desk = Desktop::new(Fault::None)?;
+    let mut app = desk.play("1", &["--paused"])?;
+    app.direct(1, 1)?;
+    let worker = app.worker()?;
+    let wait_for_pip = |size: Option<(u32, u32)>| -> Result<()> {
+        let start = Instant::now();
+        loop {
+            let tree = serde_json::from_slice(&desk.run("swaymsg", &["-t", "get_tree", "-r"])?)?;
+            match (pip(&tree), size) {
+                (Some(window), Some((w, h))) => {
+                    assert_eq!(window["type"], "floating_con");
+                    assert_eq!(window["rect"]["width"], w);
+                    assert_eq!(window["rect"]["height"], h);
+                    return Ok(());
+                }
+                (None, None) => return Ok(()),
+                _ => {}
+            }
+            ensure!(
+                start.elapsed().as_secs() < 5,
+                "waiting for small window {size:?}"
+            );
+            sleep(80);
+        }
+    };
+
+    desk.pointer.drag(512, 826, 736)?;
+    desk.pointer.click(788, 30)?;
+    let initial = Some((480, 270));
+    wait_for_pip(initial)?;
+    desk.pointer.motion(600, 400)?;
+    desk.run("swaymsg", &["-q", "seat seat0 cursor press button3"])?;
+    desk.run("swaymsg", &["-q", "seat seat0 cursor release button3"])?;
+    wait_for_pip(None)?;
+    desk.key("w")?;
+    wait_for_pip(initial)?;
+    let enlarged = Some((640, 360));
+    desk.pointer.drag(876, 1036, 400)?;
+    wait_for_pip(enlarged)?;
+    desk.pointer.drag_to((650, 621), (650, 531))?;
+    wait_for_pip(initial)?;
+    desk.pointer.drag_to((876, 531), (1036, 621))?;
+    wait_for_pip(enlarged)?;
+    desk.key("d")?;
+    desk.key("space")?;
+    app.wait("player eof session=1 ep=1 ")?;
+    app.wait(r"session=2 ep=2 pos=[4-8]\..*path=Direct")?;
+    wait_for_pip(enlarged)?;
+    let frame = || desk.run("grim", &["-t", "ppm", "-g", "400,265 640x360", "-"]);
+    let first = frame()?;
+    sleep(350);
+    ensure!(first != frame()?, "small window stopped presenting frames");
+    assert!(!app.log()?.contains("comments session=2"));
+    desk.key("Escape")?;
+    wait_for_pip(None)?;
+    app.wait("comments session=2 count=18")?;
+    assert_eq!(app.worker()?, worker);
+
+    desk.key("space")?;
+    desk.pointer.click(1016, 764)?;
+    desk.pointer.drag(512, 826, 736)?;
+    desk.key("w")?;
+    wait_for_pip(initial)?;
+    desk.key("space")?;
+    app.wait("player eof session=2 ep=2 ")?;
+    wait_for_pip(None)?;
+    assert!(!app.close()?.contains("session=3"));
     Ok(())
 }

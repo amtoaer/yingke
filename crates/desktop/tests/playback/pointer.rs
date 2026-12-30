@@ -77,11 +77,16 @@ impl Pointer {
     }
 
     pub fn drag(&self, from: u32, to: u32, y: u32) -> Result<()> {
-        self.motion(from, y)?;
+        self.drag_to((from, y), (to, y))
+    }
+
+    pub fn drag_to(&self, from: (u32, u32), to: (u32, u32)) -> Result<()> {
+        self.motion(from.0, from.1)?;
         self.button(ButtonState::Pressed)?;
         if from != to {
             for step in 1..=6 {
-                self.motion((from * (6 - step) + to * step) / 6, y)?;
+                let at = |a: u32, b: u32| (a * (6 - step) + b * step) / 6;
+                self.motion(at(from.0, to.0), at(from.1, to.1))?;
             }
         }
         self.button(ButtonState::Released)

@@ -29,6 +29,7 @@ impl FirstFrame {
 #[derive(Default)]
 struct Changes {
     redraw: bool,
+    frame: bool,
     save: bool,
     progress: bool,
 }
@@ -105,7 +106,10 @@ impl Player {
                 self.clock.failed = Some(error.to_string());
                 return Tick::Failed;
             }
-            Ok(submitted) => changes.redraw |= first && submitted,
+            Ok(submitted) => {
+                changes.frame = submitted;
+                changes.redraw |= first && submitted;
+            }
         }
         if worker.count > 0 {
             changes.redraw |= self.danmaku.tick(
@@ -153,7 +157,7 @@ impl State {
     pub fn poll_player(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut dirty = self.start_pending(tx);
         let p = &mut self.player;
-        let in_tray = self.tray.as_ref().is_some_and(|tray| tray.hidden);
+        let in_tray = self.pip.is_none() && self.tray.as_ref().is_some_and(|tray| tray.hidden);
         let tick = p.poll_worker(now, &self.lib.settings, in_tray, tx);
         if self.options.metrics && p.worker.is_some() {
             p.log_tick(&tick, tx);
@@ -193,6 +197,11 @@ impl State {
                 return true;
             }
         };
+        if changes.frame
+            && let Some(window) = &self.pip
+        {
+            window.wake_app();
+        }
         dirty |= changes.redraw;
         let hide = p.playing() && p.panel.is_none() && p.scrub.is_none() && !p.over;
         let idle = Duration::from_millis(2700);

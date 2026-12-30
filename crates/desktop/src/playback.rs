@@ -107,6 +107,11 @@ impl Player {
         }
         .into()
     }
+    pub fn embedded(&self) -> Option<&Worker> {
+        self.worker
+            .as_ref()
+            .filter(|w| w.output == VideoOutput::Embed)
+    }
     pub fn detached(&self) -> bool {
         self.worker
             .as_ref()
@@ -323,10 +328,11 @@ impl State {
     }
     pub fn load_comments(&mut self, force: bool) {
         let p = &mut self.player;
-        if !self.lib.settings.comments
+        if self.pip.is_some()
+            || !self.lib.settings.comments
             || p.worker.is_none()
             || p.loading_comments.is_some()
-            || (!force && !p.danmaku.items.is_empty())
+            || (!force && !p.comment_status.is_empty())
         {
             return;
         }

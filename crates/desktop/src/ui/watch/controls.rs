@@ -1,6 +1,7 @@
+use super::{initial_pip_size, toggle_pip};
 use crate::{
     icons::{
-        COMMENT, FULL, GRID, INFO, LEFT, NEXT, PAUSE, PLAY, PREV, RESTORE, SIDE, SILENT, SOUND,
+        COMMENT, FULL, GRID, INFO, LEFT, NEXT, PAUSE, PIP, PLAY, PREV, RESTORE, SIDE, SILENT, SOUND,
     },
     playback::Panel,
     theme::MEDIA,
@@ -120,6 +121,8 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
     } else {
         item.title.clone()
     };
+    let can_pop_out = s.pip.is_none() && initial_pip_size(s).is_some();
+    let title_width = w - if can_pop_out { 246. } else { 205. };
     let mut top = row()
         .absolute(0., 0.)
         .size(w, 60.)
@@ -133,9 +136,14 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
             }
             s.previous()
         }))
-        .child(line(title, 16., 620., MEDIA.text, w - 205.))
+        .child(line(title, 16., 620., MEDIA.text, title_width))
         .child(space());
-    if w > 415. {
+    if s.pip.is_some() {
+        top = top.child(glyph(t, "restore-pip", &RESTORE, "退出小窗  W", toggle_pip))
+    } else if can_pop_out {
+        top = top.child(glyph(t, "pip", &PIP, "小窗播放  W", toggle_pip))
+    }
+    if w > 415. && s.pip.is_none() {
         top = top.child(glyph(t, "comments", &COMMENT, "弹幕选项  D", |s, _| {
             s.player.menu(Panel::Comments)
         }))
@@ -258,7 +266,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
         "full",
         if s.full.get() { &RESTORE } else { &FULL },
         "全屏  F",
-        |_, tx| tx.toggle_full_screen(),
+        crate::toggle_full_screen,
     ));
     let foot = col()
         .key("controls")
