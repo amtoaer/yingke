@@ -557,7 +557,6 @@ fn show(v: &Value) -> Option<Show> {
         title,
         tags,
         total,
-        origin: None,
         cover: pick(v, &["series_cover", "cover"]),
         wide: pick(v, &["background_cover_pc", "background_cover"]),
         intro: pick(v, &["series_intro", "description", "video_desc", "intro"]),

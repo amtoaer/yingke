@@ -19,11 +19,8 @@ def write_evidence(suite,logs,output):
         ("web/new-theme","themes"),("web/search-results","search"),("web/settings","settings"),
         ("web/following","favorites"),("switch/vertical","vertical"),("drag/drag","drag"),
         ("keys/full","fullscreen"),("keys/controls","controls"),("web/home","narrow"),
-        ("seasons/season-resume","s02e04"),("ime/ime-compose","ime-compose"),("ime/ime-text","ime-text"),
-        ("serial/serial-first","serial-first"),("serial/serial-next","serial-next"),
-        ("serial/serial-fourth","serial-fourth"),("serial/serial-resume","serial-resume"),
-        ("serial/public-detail","public-detail"),("denied/retry","retry"),
-        ("binding/continue-entry","linked-entry"),
+        ("episodes/episode-resume","episode-resume"),("ime/ime-compose","ime-compose"),("ime/ime-text","ime-text"),
+        ("denied/retry","retry"),
         *[(f"scale/scale-{s}",f"scale-{s}") for s in [100,125,150,200]]
     ]:
         file=suite/(src+".png")
@@ -31,16 +28,15 @@ def write_evidence(suite,logs,output):
             shutil.copyfile(file,out/(name+".png"))
     records=[]
     for item in ["main/chain","main/resume","drag/drag","crash/recover","keys/controls","switch/switch",
-                 "seasons/fourth","seasons/continue","nested/nested","https/chain","https/resume",
-                 "serial/serial","serial/pick","serial/watch","denied/denied","scale/scale",
-                 "binding/bound","binding/linked"]:
+                 "episodes/fourth","episodes/continue","nested/nested","https/chain","https/resume",
+                 "denied/denied","scale/scale"]:
         f=suite/(item+".log")
         if f.exists():
             records.append("["+item+"]")
             records.extend(safe_lines(f,("player ","display init ","worker error ","niri output ","exit ")))
     save("playback.txt",records)
     checks=[]
-    for script in ["tests","smoke","drag","worker","https","denied","web","switch","nested","seasons","ime","crash","serial","scale","binding","bind","package","source","api","schema","business","preferences","public"]:
+    for script in ["tests","smoke","drag","worker","https","denied","web","switch","nested","episodes","ime","crash","scale","package","source","api","schema","business","preferences","public"]:
         f=logs/(script+".log")
         if f.is_file():
             checks.append("["+script+"]")

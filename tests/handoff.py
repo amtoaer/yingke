@@ -115,15 +115,13 @@ def collect(root, dest, binary):
         for name in ("business-choices", "business-after-quality", "business-no-comments",
                      "business-with-comments", "business-auto-off", "business-eof"):
             shutil.copyfile(root / "preferences" / (name + ".png"), dest / (name + ".png"))
-    for label in ("web", "binding"):
-        for name in (("actor", "following", "category", "rankings", "stars", "search-results",
-                      "remember") if label == "web" else ("attached", "continued")):
-            src = root / label / (name + ".png")
-            if src.is_file():
-                shutil.copyfile(src, dest / (name + ".png"))
+    for name in ("actor", "following", "category", "rankings", "stars", "search-results", "remember"):
+        src = root / "web" / (name + ".png")
+        if src.is_file():
+            shutil.copyfile(src, dest / (name + ".png"))
 
     for rel in ("ime/ime-compose.png", "ime/ime-text.png", "scale/scale-200.png",
-                "switch/vertical.png", "seasons/season-resume.png", "crash/recovery.png"):
+                "switch/vertical.png", "episodes/episode-resume.png", "crash/recovery.png"):
         src = root / rel
         if src.is_file():
             shutil.copyfile(src, dest / src.name)
@@ -159,8 +157,8 @@ def collect(root, dest, binary):
 
     for name in ("unit.log", "logs/tests.log"):
         include(root / name, ("test result: ok.",))
-    for label in ("schema", "source", "public", "web", "bind", "binding", "preferences",
-                  "worker", "smoke", "https", "denied", "drag", "seasons", "ime", "nested",
+    for label in ("schema", "source", "public", "web", "preferences",
+                  "worker", "smoke", "https", "denied", "drag", "episodes", "ime", "nested",
                   "switch", "scale"):
         include(logs / (label + ".log"),
                 ("PASS ", "clock ", "Scale ", "parent_fds ", "fds ", "niri output ", "exit "))

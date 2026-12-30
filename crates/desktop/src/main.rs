@@ -17,7 +17,6 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     let playing = s.route == Route::Player;
     match &event.key {
         Command('q' | 'w') => tx.close_window(),
-        Command('o') => s.select(tx, false, None),
         Command('k') => {
             if playing {
                 s.previous();
@@ -91,7 +90,7 @@ fn main() {
         }
         if arg == "--help" || arg == "-h" {
             println!(
-                "映刻 · 原生短剧客户端\n\n  yingke [视频文件、目录或 M3U 片单]\n  yingke --search 关键词 | --show 剧集ID | --local | --history\n  yingke --show 剧集ID [--episode 集号 | --continue]\n  yingke --stars | --actor 演员ID | --catalog\n\n  --api URL        使用获授权的业务服务并保留官网来源\n  --api-only URL   仅访问指定业务服务和它提供的媒体\n  --app            使用内置红果服务（默认）\n  --offline        仅使用本地目录和缓存\n  --paused         暂停起播\n  --null-audio     使用静音测试输出\n  --window         使用独立视频窗口\n  --hwdec MODE     auto / vulkan / nvdec / vaapi / no\n\n  Ctrl+O 打开文件    Ctrl+K 搜索    ? 快捷键"
+                "映刻 · 原生短剧客户端\n\n  yingke\n  yingke --search 关键词 | --show 剧集ID | --history\n  yingke --show 剧集ID [--episode 集号 | --continue]\n  yingke --stars | --actor 演员ID | --catalog\n\n  --api URL        使用获授权的业务服务并保留官网来源\n  --api-only URL   仅访问指定业务服务和它提供的媒体\n  --app            使用内置红果服务（默认）\n  --paused         暂停起播\n  --null-audio     使用静音测试输出\n  --window         使用独立视频窗口\n  --hwdec MODE     auto / vulkan / nvdec / vaapi / no\n\n  Ctrl+K 搜索    ? 快捷键"
             );
             return;
         }
@@ -109,10 +108,5 @@ fn main() {
         .media_keys()
         .on_close(State::shutdown)
         .on_quit(State::shutdown)
-        .on_open_files(|s, files, _| {
-            if let Some(p) = files.first() {
-                s.open(p, None, true)
-            }
-        })
         .run()
 }

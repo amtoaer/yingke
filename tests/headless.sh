@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run using bash tests/headless.sh <binary> <scenario> [file or switches].
+# Run using bash tests/headless.sh <binary> <scenario> [switches].
 set -euo pipefail
 exe=$(realpath "$1"); scenario=$2; shift 2
 if [[ -n "${SWAY_ROOT:-}" ]]; then

@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=${BIN:-dist/yingke}
-pair=dist/yingke-0.2.0-linux-x86_64
 root=${RESULTS:-"$PWD/target/results"}
 mkdir -p "$root"
 run_case(){
@@ -10,6 +9,11 @@ run_case(){
     shift 2
     printf '\n-- %s/%s --\n' "$dir" "$scenario"
     TEST_DIR="$root/$dir" bash tests/headless.sh "$bin" "$scenario" "$@"
+}
+run_player(){
+    local dir=$1
+    shift
+    TEST_DIR="$root/$dir" python3 -B tests/contract.py "$bin" player "$@"
 }
 for suite in "$@"; do
     case "$suite" in
@@ -53,70 +57,52 @@ with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
             trap - EXIT
             ;;
         worker)
-            python3 tests/worker.py "$pair/yingke-mpv" samples/暮色列车.mp4
-            python3 tests/https.py "$pair/yingke-mpv"
+            worker="$(dirname "$bin")/yingke-mpv"
+            if [[ "$bin" == dist/yingke ]]; then worker=dist/yingke-0.2.0-linux-x86_64/yingke-mpv; fi
+            python3 -B tests/contract.py "$worker" worker
             ;;
         https)
-            TEST_DIR="$root/https" python3 tests/https.py "$bin" --gui
+            run_player https chain
             ;;
         denied)
-            TEST_DIR="$root/denied" python3 tests/https.py "$bin" --denied
-            ;;
-        serial)
-            python3 tests/serial.py "$root/checked.m3u"
-            cmp samples/公版默片.m3u "$root/checked.m3u"
-            sleep 28
-            run_case serial serial samples/公版默片.m3u
-            sleep 60
-            run_case serial pick --local
-            sleep 60
-            run_case serial watch --paused samples/公版默片.m3u
+            run_player denied denied
             ;;
         smoke)
-            run_case main chain samples/连播测试.m3u
-            run_case main resume --paused samples/连播测试.m3u
-            run_case keys controls samples/暮色列车.mp4
+            run_player keys controls
+            run_player main chain
             ;;
         drag)
-            run_case drag drag samples/暮色列车.mp4
+            run_player drag drag
             ;;
         nested)
-            run_case nested nested
+            run_player nested nested
             ;;
         ime)
-            run_case ime ime --offline --local
+            run_player ime ime
             ;;
-        seasons)
-            series="$root/seasons/暮色列车"
-            for season in S01 S02; do
-                mkdir -p "$series/$season"
-                for n in {1..4};do
-                    ln -sf "$(realpath samples/暮色列车.mp4)" "$series/$season/E0$n.mp4"
-                done
-            done
-            run_case seasons fourth --offline "$series/S02"
-            run_case seasons continue --paused --offline "$series"
+        episodes)
+            run_player episodes fourth
             ;;
         crash)
-            run_case crash recover samples/暮色列车.mp4
+            run_player crash recover
             ;;
         web)
             MODE=1280x1330 run_case web follow --show 7481108346636864536
             run_case web browse
-            run_case web remember --offline --show 7481108346636864536
-            MODE=760x690 run_case web home --offline --local
+            run_case web remember --history
+            MODE=760x690 run_case web home --history
             ;;
         idle)
-            run_case idle idle --local --offline
+            run_case idle idle --history
             ;;
         fixtures)
             bash tests/fixtures.sh
             ;;
         switch)
-            run_case switch switch target/test-media/switch.m3u
+            FIXTURE_FILE=target/test-media/h264-long.mp4 FIXTURE_ALT=target/test-media/hevc-long.mp4 run_player switch switch
             ;;
         scale)
-            run_case scale scale --offline target/test-media/h264-long.mp4
+            FIXTURE_FILE=target/test-media/h264-long.mp4 run_player scale scale
             ;;
         nh|nv|vh|vv)
             case "$suite" in
@@ -128,7 +114,7 @@ with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
                ?v) codec=hevc ;;
             esac
             dir="$decoder-$codec-${SECONDS_TO_MEASURE:-600}"
-            run_case "$dir" soak --hwdec "$decoder" "target/test-media/$codec-long.mp4"
+            FIXTURE_FILE="target/test-media/$codec-long.mp4" run_player "$dir" soak --hwdec "$decoder"
             python3 tests/summary.py "$root/$dir/soak.log"
             ;;
         *) echo "Unknown suite $suite" >&2; exit 1 ;;

@@ -12,6 +12,7 @@ import re
 import sqlite3
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -20,9 +21,9 @@ from urllib.parse import urlsplit, parse_qs
 SID = "9000000000000000001"
 LONG_SID = "9000000000000000079"
 ACTOR = "9000000000000000301"
-sample = Path("samples/暮色列车.mp4")
+sample = Path(os.environ.get("FIXTURE_FILE", "samples/暮色列车.mp4"))
 counts = collections.Counter()
-# Fault injection is local to the command-line checker suite.
+# Fault injection applies only to the active fixture scenario.
 fault = None
 titles = ["暮色列车", "晚风过站", "远方来信", "沿途的灯", "跨江夜行", "纸上星河"]
 names = ["林夏", "季南", "路星", "齐光", "白露", "周朔"]
@@ -112,7 +113,7 @@ def data(path,q):
         if fault=="gone" or (fault=="once" and counter==1): return 410,{}
         if fault=="wrong":return 200,dict(vid=vid(6),series_id=sid,encrypted=False)
         if fault=="absent":return 200,dict(vid=eid,series_id=sid)
-        if num==3:return 200,dict(vid=eid,series_id=sid,protected=True)
+        if fault!="player" and num==3:return 200,dict(vid=eid,series_id=sid,protected=True)
         if num==5:return 403,{}
         if num==6:return 429,{}
         expired=num==4 and counter==1
@@ -134,8 +135,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path==f"/api/play/{vid(2)}" and args.case in ("chain","full"):
             (temp/"requested-next").touch()
         if u.path=="/clip.mp4":
-            counts["item "+parse_qs(u.query)["fixture-ref"][0]]+=1
-            return self.video()
+            ref=parse_qs(u.query)["fixture-ref"][0]
+            counts["item "+ref]+=1
+            if fault=="denied" and counts["item "+ref]>1:
+                self.send_error(429)
+                return
+            if ref.startswith("2-") and "FIXTURE_ALT" in os.environ:
+                return self.video(Path(os.environ["FIXTURE_ALT"]))
+            return self.video(sample)
         status,reply=data(u.path,parse_qs(u.query))
         payload=json.dumps(reply,ensure_ascii=False,separators=(",",":")).encode()
         self.send_response(status)
@@ -144,7 +151,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         try:self.wfile.write(payload)
         except (ConnectionError,ssl.SSLError):pass
-    def video(self):
+    def video(self, sample):
         size=sample.stat().st_size
         start,end=0,size-1
         span=self.headers.get("Range")
@@ -211,9 +218,20 @@ def check_cli(exe, env):
     print("PASS 2 handbook responses, compiled Rust checker and local media")
 
 def run(env):
+    global fault
     binary=str(Path(args.binary).resolve())
+    if args.case=="worker":
+        subprocess.run([sys.executable,"tests/worker.py",binary,origin+"/clip.mp4?fixture-ref=worker"],
+                       env=env,check=True,timeout=60)
+        assert counts["range"]>0
+        print("PASS HTTPS worker, range requests",counts["range"])
+        return
     if args.case=="check":
         return check_cli(binary,env)
+    if args.case=="niri":
+        subprocess.run([sys.executable,"tests/niri.py",binary,"--api-only",origin,"--show",SID,
+                        "--episode","1"],env=env,check=True,timeout=55)
+        return
     if args.case=="demo":
         env.update(XDG_DATA_HOME=str(temp/"data"),XDG_CACHE_HOME=str(temp/"cache"))
         subprocess.run([binary,"--null-audio","--api-only",origin,"--show",SID],env=env,check=True)
@@ -223,11 +241,24 @@ def run(env):
     env["TEST_DIR"]=str(root)
     def case(name,*opts):
         subprocess.run(["bash","tests/headless.sh",binary,name,"--api-only",origin,*opts],
-                       env=env,check=True,timeout=130)
-        assert not (root/(name+".open")).read_text()
+                       env=env,check=True,timeout=130+(int(env.get("SECONDS_TO_MEASURE","600")) if name=="soak" else 0))
+        if name!="nested":
+            assert not (root/(name+".open")).read_text()
         output=(root/(name+".log")).read_text()
         assert origin not in output and 'fixture-ref=' not in output and "panicked" not in output
         return output
+    if args.case=="player":
+        scenario,*opts=args.options
+        fault="denied" if scenario=="denied" else "player"
+        if scenario=="ime":
+            case(scenario,"--history")
+        else:
+            case(scenario,"--show",SID,"--episode","1",*opts)
+        if scenario in ("chain","fourth"):
+            case("resume" if scenario=="chain" else "continue","--show",SID,"--continue","--paused")
+        if scenario=="denied":
+            assert counts["item 1-1"]==2,counts
+            print("PASS HTTP 429 after media probe, no automatic window retry")
     if args.case=="preferences":
         case("business-preferences","--show",SID,"--episode","4","--paused")
         assert counts["quality auto"]==2 and counts["quality 1080p"]==1
@@ -293,8 +324,11 @@ def run(env):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("binary")
-    p.add_argument("case",choices=["check","demo","smoke","preferences","chain","errors","ui","full","manual"],default="full",nargs="?")
+    p.add_argument("case",choices=["check","demo","smoke","preferences","chain","errors","ui","full","manual","player","worker","niri"],default="full",nargs="?")
+    p.add_argument("options",nargs=argparse.REMAINDER)
     args=p.parse_args()
+    if bool(args.options)!=(args.case=="player"):
+        p.error("only player requires a scenario and accepts extra switches")
     with tempfile.TemporaryDirectory() as d,http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
         temp=Path(d)
         # A short-lived loopback CA plus a separate TLS end-entity certificate.

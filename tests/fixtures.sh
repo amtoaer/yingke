@@ -19,8 +19,7 @@ for codec in h264 hevc; do
             -c:a copy "$d/$codec.mp4"
     fi
     ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,sample_rate -of compact "$d/$codec.mp4"
-    if [[ ${LONG:-1} == 1 && ! -s $d/$codec-long.mp4 ]]; then
-        ffmpeg -nostdin -y -loglevel error -stream_loop -1 -i "$d/$codec.mp4" -t 620 -c copy "$d/$codec-long.mp4"
+    if [[ ${LONG:-1} == 1 && ( ! -s $d/$codec-long.mp4 || $0 -nt $d/$codec-long.mp4 ) ]]; then
+        ffmpeg -nostdin -y -loglevel error -stream_loop -1 -i "$d/$codec.mp4" -t 620 -c copy -movflags +faststart "$d/$codec-long.mp4"
     fi
 done
-printf '#EXTM3U\n#PLAYLIST:画幅测试\nh264-long.mp4\nhevc-long.mp4\nh264-long.mp4\nhevc-long.mp4\n' >"$d/switch.m3u"

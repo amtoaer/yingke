@@ -6,7 +6,7 @@ use rune::Tx;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use yingke_core::{
-    Action, Clock, Comment, Episode, Media, Progress, comments,
+    Action, Clock, Comment, Episode, Media, Progress,
     ipc::{Command, Decoder, Event, Start, VideoOutput},
 };
 use yingke_hongguo::{Error, Stream};
@@ -207,15 +207,6 @@ impl State {
             self.notify("暂时没有这一集的播放入口");
             return;
         }
-        if self.options.offline
-            && matches!(
-                self.lib.shows[id].episodes[index].source,
-                Media::Https(_) | Media::Official(_) | Media::Catalogue { .. }
-            )
-        {
-            self.notify("离线模式无法播放网络视频");
-            return;
-        }
         if self.route != Route::Player {
             self.go(Route::Player);
         }
@@ -243,14 +234,8 @@ impl State {
         let idle_worker = self.finish_session();
         let s = &self.lib.shows[id];
         let e = &s.episodes[index];
-        let source = e.source.clone();
-        let comments = if let Media::File(p) = &source {
-            comments(p)
-        } else {
-            vec![]
-        };
         let open = Start {
-            source,
+            source: e.source.clone(),
             output: if window {
                 VideoOutput::Window
             } else {
@@ -283,7 +268,6 @@ impl State {
                 paused: pause,
                 ..Clock::default()
             },
-            comments,
             folded,
             recovered,
             ..Player::default()
@@ -335,33 +319,29 @@ impl State {
             self.player.clock.failed = Some("分集列表已更新，请返回详情重新选集".into());
             return true;
         };
-        if episode.remote() {
-            self.record(show);
-            let session = p.clock.id;
-            if let Some(next) = self.player.prefetch.take()
-                && !matches!(&next.result, Some(Ok(media)) if expires_within(media.expires_at, 3))
-                && !matches!(next.result, Some(Err(Error::Network | Error::Timeout)))
-            {
-                self.player.resolving = Some((open, next.token));
-                if let Some(result) = next.result {
-                    self.resolved(session, result);
-                }
-                return true;
+        self.record(show);
+        let session = p.clock.id;
+        if let Some(next) = self.player.prefetch.take()
+            && !matches!(&next.result, Some(Ok(media)) if expires_within(media.expires_at, 3))
+            && !matches!(next.result, Some(Err(Error::Network | Error::Timeout)))
+        {
+            self.player.resolving = Some((open, next.token));
+            if let Some(result) = next.result {
+                self.resolved(session, result);
             }
-            if let Some(token) = self.net.as_ref().and_then(|net| {
-                net.resolve(
-                    session,
-                    show.id.clone(),
-                    episode.clone(),
-                    self.lib.settings.quality,
-                )
-            }) {
-                self.player.resolving = Some((open, token));
-            } else {
-                self.player.clock.failed = Some("无法启动在线服务".into());
-            }
+            return true;
+        }
+        if let Some(token) = self.net.as_ref().and_then(|net| {
+            net.resolve(
+                session,
+                show.id.clone(),
+                episode.clone(),
+                self.lib.settings.quality,
+            )
+        }) {
+            self.player.resolving = Some((open, token));
         } else {
-            self.open_worker(open)
+            self.player.clock.failed = Some("无法启动在线服务".into());
         }
         true
     }
@@ -510,7 +490,7 @@ impl State {
             return;
         };
         let pos = Progress {
-            episode_id: key.into_owned(),
+            episode_id: key,
             index: p.number.saturating_sub(1) as usize,
             position: if p.clock.ended {
                 p.clock.duration
@@ -666,17 +646,12 @@ impl State {
             return;
         }
         if self.player.comments.is_empty() {
-            if self.player.id.starts_with("local:") {
-                self.notify("这一集没有本地弹幕")
-            } else {
-                self.load_comments(true)
-            }
+            self.load_comments(true)
         }
     }
     pub fn load_comments(&mut self, force: bool) {
         let p = &mut self.player;
         if !self.lib.settings.comments
-            || self.options.offline
             || p.worker.is_none()
             || p.loading_comments.is_some()
             || (!force && !p.comments.is_empty())
@@ -756,7 +731,6 @@ impl State {
         let c = &p.clock;
         if p.prefetch.is_some()
             || !self.lib.settings.auto_next
-            || self.options.offline
             || !p.playing()
             || p.scrub.is_some()
             || !prefetch_due(c.time, c.duration)
@@ -770,9 +744,6 @@ impl State {
             return;
         };
         let episode = &show.episodes[index];
-        if !episode.remote() {
-            return;
-        }
         let session = c.id.wrapping_add(1);
         let quality = self.lib.settings.quality;
         if let Some(net) = &self.net

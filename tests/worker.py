@@ -9,7 +9,7 @@ import sys
 import time
 
 binary = Path(sys.argv[1]).resolve()
-source = {"Https":sys.argv[2]} if sys.argv[2].startswith("https://") else {"File":str(Path(sys.argv[2]).resolve())}
+source = {"Https":sys.argv[2]}
 
 def read_exact(sock, n):
     buf = bytearray()

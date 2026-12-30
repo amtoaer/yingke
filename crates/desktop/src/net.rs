@@ -177,11 +177,11 @@ async fn catalogue_search(
     collected.note = if provider.isolated() {
         format!("{reason}。仅在当前来源的 {sources} 个缓存列表中匹配。")
     } else {
-        format!("{reason}。仅在 {sources} 个公开列表、已浏览剧目和本地片库中匹配。")
+        format!("{reason}。仅在 {sources} 个公开列表和已浏览剧目中匹配。")
     };
     Ok(collected)
 }
-async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply {
+async fn fetch(provider: &Service, q: Query, dir: &Path) -> Reply {
     let cache = file(dir, key(("page-v3", &q)));
     let cached = || {
         read(&cache, 4_000_000)
@@ -197,12 +197,6 @@ async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply
                 p
             })
     };
-    if offline {
-        if let Query::Search(term, 1) = &q {
-            return catalogue_search(provider, dir, term, false, "已离线").await;
-        }
-        return cached().ok_or_else(|| "离线模式下没有此页缓存".into());
-    }
     let answer = provider.page(&q).await;
     match answer {
         Ok(p) => {
@@ -240,13 +234,10 @@ async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply
         }
     }
 }
-async fn art(provider: &Service, url: &str, dir: &Path, offline: bool) -> Option<Vec<u8>> {
+async fn art(provider: &Service, url: &str, dir: &Path) -> Option<Vec<u8>> {
     let path = file(dir, key(("art", url.split(['?', '#']).next())));
     if let Some(data) = read(&path, 8_000_000) {
         return Some(data);
-    }
-    if offline {
-        return None;
     }
     let data = provider.artwork(url).await.ok()?;
     put(dir, &path, &data);
@@ -261,13 +252,7 @@ pub struct Network {
     pub images: LruCache<String, Image>,
 }
 impl Network {
-    pub fn start(
-        wake: Waker,
-        dir: PathBuf,
-        offline: bool,
-        source: Source,
-        app_data: PathBuf,
-    ) -> Self {
+    pub fn start(wake: Waker, dir: PathBuf, source: Source, app_data: PathBuf) -> Self {
         let (tx, requests) = flume::unbounded();
         let (results, rx) = flume::unbounded();
         let cache = ImageCache::new(wake.clone());
@@ -317,7 +302,7 @@ impl Network {
                                     let page = tokio::select! {
                                         biased;
                                         _=token.cancelled()=>return,
-                                        page=fetch(&p,q,&dir,offline)=>page
+                                        page=fetch(&p,q,&dir)=>page
                                     };
                                     // Deliver the requested page before looking up one possible season.
                                     if details
@@ -332,7 +317,7 @@ impl Network {
                                         let other = tokio::select! {
                                             biased;
                                             _=token.cancelled()=>return,
-                                            r=fetch(&p,follow,&dir,offline)=>r
+                                            r=fetch(&p,follow,&dir)=>r
                                         };
                                         let Some(related) =
                                             other.ok().and_then(|x| x.items.into_iter().next())
@@ -345,7 +330,7 @@ impl Network {
                                     }
                                 }
                                 Request::Resolve(id, series, ep, quality, token) => {
-                                    let result = if let Some(p) = provider.filter(|_| !offline) {
+                                    let result = if let Some(p) = provider {
                                         tokio::select! {
                                             biased;
                                             _=token.cancelled()=>return,
@@ -367,7 +352,7 @@ impl Network {
                                     Update::Stream(id, token, result)
                                 }
                                 Request::Comments(id, series, episode, token) => {
-                                    let Some(p) = provider.filter(|_| !offline) else {
+                                    let Some(p) = provider else {
                                         return;
                                     };
                                     let result = tokio::select! {
@@ -384,7 +369,7 @@ impl Network {
                                         _=token.cancelled()=>return,
                                         value=async{
                                             let _permit=slots.acquire().await.ok()?;
-                                            art(p.as_ref()?,&url,&dir,offline).await
+                                            art(p.as_ref()?,&url,&dir).await
                                         }=>Update::Art(url,value)
                                     }
                                 }

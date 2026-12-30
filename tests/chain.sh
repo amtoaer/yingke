@@ -1,4 +1,4 @@
-# Fresh test data + samples/连播测试.m3u. Exercise an actual EOF event.
+# Fresh test data from the HTTPS fixture. Exercise an actual EOF event.
 wait_match 'session=1 ep=1 .*path=Direct' 40
 worker=$(pgrep -P "$app" -f 'yingke-mpv.*--worker')
 key Right

@@ -112,19 +112,27 @@ impl Db {
         c.busy_timeout(Duration::from_secs(2))?;
         c.execute_batch("PRAGMA foreign_keys=ON;")?;
         let version: i64 = c.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 1 {
+        if version > 2 {
             return Err(Error::Newer);
         }
-        if version == 0 {
+        if version < 2 {
             let tx = c.transaction()?;
-            tx.execute_batch("CREATE TABLE IF NOT EXISTS shows(id TEXT PRIMARY KEY,summary TEXT NOT NULL);
+            if version == 0 {
+                tx.execute_batch("CREATE TABLE IF NOT EXISTS shows(id TEXT PRIMARY KEY,summary TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS progress(show_id TEXT NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
                    episode_id TEXT NOT NULL,idx INTEGER NOT NULL,position REAL NOT NULL,duration REAL NOT NULL,
                    done INTEGER NOT NULL,updated INTEGER NOT NULL, PRIMARY KEY(show_id,episode_id));
                 CREATE INDEX IF NOT EXISTS recent_play ON progress(show_id,updated DESC);
                 CREATE TABLE IF NOT EXISTS fav(id TEXT PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,ord INTEGER NOT NULL);
-                CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,json TEXT NOT NULL);
-                PRAGMA user_version=1;")?;
+                CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,json TEXT NOT NULL);")?;
+            } else {
+                tx.execute_batch(
+                    "DELETE FROM shows WHERE id GLOB 'local:*';
+                     UPDATE shows SET summary=json_remove(summary,'$.origin')
+                     WHERE json_valid(summary) AND json_type(summary,'$.origin') IS NOT NULL;",
+                )?;
+            }
+            tx.pragma_update(None, "user_version", 2)?;
             tx.commit()?;
         }
         Ok(Self(c))
@@ -139,7 +147,7 @@ impl Db {
         }
         let mut stmt = self.0.prepare(
             "SELECT show_id,episode_id,idx,position,duration,done,updated FROM progress
-             WHERE show_id GLOB 'local:*' OR episode_id GLOB 'episode:*'
+             WHERE episode_id GLOB 'episode:*'
              ORDER BY updated,rowid",
         )?;
         let mut rows = stmt.query([])?;
@@ -180,7 +188,7 @@ impl Db {
     fn write(&mut self, w: Write) -> Result<()> {
         match w {
             Write::Summary(mut s) => {
-                // Never persist a playlist URL, short-lived playback address or HTTP credentials.
+                // Never persist a short-lived playback address or HTTP credentials.
                 s.episodes.clear();
                 for u in std::iter::once(&mut s.cover)
                     .chain(std::iter::once(&mut s.wide))
@@ -341,6 +349,41 @@ mod tests {
         std::fs::remove_dir(path.parent().unwrap()).unwrap();
     }
     #[test]
+    fn upgrade_removes_file_entries_and_their_history_but_keeps_online_records() {
+        let path = std::env::temp_dir().join(format!(
+            "yingke-upgrade-{}-{}.db",
+            std::process::id(),
+            now()
+        ));
+        let db = Db::open(&path).unwrap();
+        db.0.execute_batch(r#"
+            PRAGMA user_version=1;
+            INSERT INTO shows VALUES ('local:/old.m3u', '{"id":"local:/old.m3u","origin":"9000001"}'),
+                                     ('9000001', '{"id":"9000001","origin":null}');
+            INSERT INTO fav VALUES ('local:/old.m3u', 0), ('9000001', 1);
+            INSERT INTO progress VALUES ('local:/old.m3u', '/old.mp4', 0, 7, 20, 0, 1),
+                                        ('9000001', 'episode:9000001:1', 0, 12, 20, 0, 2);
+        "#).unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        let lib = db.read().unwrap();
+        assert_eq!(lib.shows.len(), 1);
+        assert!(lib.shows.contains_key("9000001"));
+        assert_eq!(lib.favorites, ["9000001"]);
+        assert_eq!(lib.history["9000001"].position, 12.);
+        let (summary, progress): (String, i64) =
+            db.0.query_row(
+                "SELECT summary, (SELECT count(*) FROM progress) FROM shows",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(summary, r#"{"id":"9000001"}"#);
+        assert_eq!(progress, 1);
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
     fn search_limit() {
         let mut lib = Library::default();
         for i in 0..15 {
@@ -404,7 +447,7 @@ mod tests {
                 show.episodes[0].source = Media::Catalogue { number: 4 };
             }
             let saved = Progress {
-                episode_id: show.progress_id(0).unwrap().into_owned(),
+                episode_id: show.progress_id(0).unwrap(),
                 index: 3,
                 updated,
                 position,

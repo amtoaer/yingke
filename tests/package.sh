@@ -63,11 +63,11 @@ desktop-file-validate "$stage/arch/usr/share/applications/io.github.amtoaer.Ying
 for exe in "$dir/yingke" "$stage/linux/$linux/yingke" "$stage/arch/usr/bin/yingke";do
     "$exe" --version
 done
-TEST_DIR="$stage/played" bash tests/headless.sh "$stage/linux/$linux/yingke" play \
-    --offline "$stage/linux/$linux/samples/暮色列车.mp4"
+TEST_DIR="$stage/played" FIXTURE_FILE="$stage/linux/$linux/samples/暮色列车.mp4" \
+    python3 -B tests/contract.py "$stage/linux/$linux/yingke" player play
 grep -q 'path=Direct' "$stage/played/play.log"
-TEST_DIR="$stage/arch-played" bash tests/headless.sh "$stage/arch/usr/bin/yingke" play \
-    --offline "$stage/arch/usr/share/doc/yingke/samples/暮色列车.mp4"
+TEST_DIR="$stage/arch-played" FIXTURE_FILE="$stage/arch/usr/share/doc/yingke/samples/暮色列车.mp4" \
+    python3 -B tests/contract.py "$stage/arch/usr/bin/yingke" player play
 grep -q 'path=Direct' "$stage/arch-played/play.log"
 python3 -B tests/audit.py "$stage"
 (

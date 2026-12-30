@@ -296,8 +296,7 @@ fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
     }
     nav = nav
         .child(mk("我的追剧", &SAVE, R::Saved, s.route == R::Saved))
-        .child(mk("观看历史", &HISTORY, R::History, s.route == R::History))
-        .child(mk("本地片库", &OPEN, R::Local, s.route == R::Local));
+        .child(mk("观看历史", &HISTORY, R::History, s.route == R::History));
     if !small && !s.lib.history.is_empty() {
         nav = nav
             .child(el().h(12.))
@@ -550,14 +549,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let (w, h) = cx.window_size();
     s.full.set(cx.is_full_screen());
     let t = theme::choose(s.settings(), cx.system_dark());
-    let mut root = el()
-        .size(w, h)
-        .fill(t["background"])
-        .on_drop_files(|s: &mut S, paths, _| {
-            if let Some(p) = paths.first() {
-                s.open(p, None, true)
-            }
-        });
+    let mut root = el().size(w, h).fill(t["background"]);
     if s.route == R::Player {
         root = root.child(watch::view(s, t, w, h))
     } else {

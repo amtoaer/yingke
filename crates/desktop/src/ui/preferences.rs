@@ -1,9 +1,8 @@
 use super::*;
 use yingke_core::{Settings, ipc::Decoder};
 
-pub const HELP: [(&str, &str); 14] = [
+pub const HELP: [(&str, &str); 13] = [
     ("搜索短剧", "Ctrl K"),
-    ("打开视频或片单", "Ctrl O"),
     ("设置", "Ctrl ,"),
     ("全屏", "F11 / F"),
     ("播放或暂停", "空格 / K"),
@@ -309,23 +308,12 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
                 )),
         )
         .child(
-            hint(
-                t,
-                match &s.options.source {
-                    _ if s.options.offline => "离线时只读取本地视频同名的 .danmaku.json 文件。",
-                    Source::Hongguo => {
-                        "在线播放时按集获取弹幕。本地视频读取同名 .danmaku.json 文件。"
-                    }
-                    Source::Api { .. } => {
-                        "剧集服务按集获取弹幕。本地视频读取同名 .danmaku.json 文件。"
-                    }
-                },
-            )
-            .w(w)
-            .wrap(),
+            hint(t, "弹幕按集加载，具体内容取决于当前剧集来源。")
+                .w(w)
+                .wrap(),
         )
         .child(rule(t))
-        .child(sub(t, "本地数据"))
+        .child(sub(t, "缓存"))
         .child(
             row()
                 .w(w)
@@ -345,7 +333,6 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
             hint(
                 t,
                 match &s.options.source {
-                    _ if s.options.offline => "离线模式 · 本地片库与当前来源已缓存的目录",
                     Source::Hongguo => "红果短剧",
                     Source::Api { only: true, .. } => "仅剧集服务 · 追剧和进度单独保存。",
                     Source::Api { only: false, .. } => {

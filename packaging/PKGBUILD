@@ -6,7 +6,7 @@ pkgdesc='Rune desktop short drama catalogue and libmpv player'
 arch=('x86_64')
 license=('LicenseRef-Local-Use')
 depends=('glibc' 'libgcc' 'libcrypto-awslc' 'mpv>=0.42.0' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'fontconfig' 'xdg-utils')
-optdepends=('noto-fonts-cjk: Chinese typefaces' 'xdg-desktop-portal: file picker')
+optdepends=('noto-fonts-cjk: Chinese typefaces')
 options=('!debug' '!strip')
 source=("${pkgname}-${pkgver}-linux-x86_64.tar.zst")
 sha256sums=('SKIP') # replaced with the digest in the distribution

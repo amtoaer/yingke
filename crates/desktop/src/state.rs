@@ -3,13 +3,13 @@ use crate::{
     playback::Player,
     sources::Source,
 };
-use rune::{FileDialogOptions, TextEdit, Tx, Waker};
+use rune::{TextEdit, Tx, Waker};
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::{Duration, Instant},
 };
-use yingke_core::{Settings, Show, import, ipc::Decoder, local_path};
+use yingke_core::{Settings, Show, ipc::Decoder};
 use yingke_hongguo::{Category, Chart, Page, People, Query};
 use yingke_store::{Library, Store, Write};
 
@@ -27,7 +27,6 @@ pub enum Route {
     Detail(String),
     Saved,
     History,
-    Local,
     Themes,
     Settings,
     Keys,
@@ -42,7 +41,7 @@ impl Route {
             Self::Actor(id, p) => Some(Query::Actor(id.clone(), *p)),
             Self::Stars(g, p) => Some(Query::Stars(*g, *p)),
             Self::Search(s, p) if !s.is_empty() => Some(Query::Search(s.clone(), *p)),
-            Self::Detail(id) if !id.starts_with("local:") => Some(Query::Detail(id.clone())),
+            Self::Detail(id) => Some(Query::Detail(id.clone())),
             _ => None,
         }
     }
@@ -69,11 +68,9 @@ impl Route {
 }
 #[derive(Default)]
 pub struct Options {
-    pub offline: bool,
     pub silent: bool,
     pub window: bool,
     pub metrics: bool,
-    pub file: Option<PathBuf>,
     pub decoder: Option<Decoder>,
     pub page: Route,
     pub paused: bool,
@@ -83,19 +80,18 @@ pub struct Options {
 }
 impl Options {
     pub fn parse() -> Self {
-        Self::from_args(std::env::args_os().skip(1))
+        Self::from_args(std::env::args_os().skip(1)).unwrap_or_else(|| {
+            eprintln!("不支持的启动参数。请使用 yingke --help 查看可用选项。");
+            std::process::exit(2);
+        })
     }
-    fn from_args(mut args: impl Iterator<Item = std::ffi::OsString>) -> Self {
+    fn from_args(mut args: impl Iterator<Item = std::ffi::OsString>) -> Option<Self> {
         let mut o = Self {
             metrics: std::env::var_os("YINGKE_METRICS").is_some(),
             ..Self::default()
         };
         while let Some(arg) = args.next() {
             match arg.to_str() {
-                Some("--") => {
-                    o.file = args.next().map(PathBuf::from);
-                    break;
-                }
                 Some("--api" | "--api-only") => {
                     o.source = Source::Api {
                         only: arg == "--api-only",
@@ -117,7 +113,6 @@ impl Options {
                         o.page = Route::Actor(id, 1);
                     }
                 }
-                Some("--offline") => o.offline = true,
                 Some("--null-audio") => o.silent = true,
                 Some("--window") => o.window = true,
                 Some("--paused") => o.paused = true,
@@ -152,16 +147,11 @@ impl Options {
                         o.page = Route::Detail(id)
                     }
                 }
-                Some("--local") => o.page = Route::Local,
                 Some("--history") => o.page = Route::History,
-                Some(flag) if flag.starts_with("--") => {
-                    eprintln!("不支持的启动参数。请使用 yingke --help 查看可用选项。");
-                    std::process::exit(2);
-                }
-                _ => o.file = Some(arg.into()),
+                _ => return None,
             }
         }
-        o
+        Some(o)
     }
 }
 pub struct State {
@@ -262,15 +252,12 @@ impl State {
         self.net = Some(Network::start(
             wake,
             self.cache_dir.clone(),
-            self.options.offline,
             self.options.source.clone(),
             directories::ProjectDirs::from("org", "yingke", "yingke")
                 .map(|dirs| dirs.data_dir().join("app"))
                 .unwrap_or_else(|| self.cache_dir.join("app")),
         ));
-        if self.options.file.is_none() {
-            self.reload(false)
-        }
+        self.reload(false)
     }
     pub fn settings(&self) -> &Settings {
         &self.lib.settings
@@ -347,15 +334,6 @@ impl State {
         if !force && self.pages.contains_key(&self.route) {
             return;
         }
-        if let Route::Detail(id) = &self.route
-            && id.starts_with("local:")
-        {
-            let id = id.clone();
-            if let Err(e) = self.refresh_local(&id) {
-                self.error = Some(e)
-            }
-            return;
-        }
         let q = self.route.query();
         if let Some(q) = q
             && let Some(net) = &mut self.net
@@ -419,8 +397,7 @@ impl State {
                         if self.pages.len() >= 28 {
                             self.pages.clear();
                         }
-                        let incomplete = !self.options.offline
-                            && matches!(self.options.source, Source::Hongguo)
+                        let incomplete = matches!(self.options.source, Source::Hongguo)
                             && matches!(self.route, Route::Detail(_))
                             && self
                                 .page
@@ -488,7 +465,7 @@ impl State {
             return;
         }
         if q.contains("://") || q.trim_start().starts_with('/') {
-            self.notify("请粘贴红果详情页或播放页链接。其他视频请用本地片单打开。");
+            self.notify("请粘贴红果详情页或播放页链接。");
             return;
         }
         let query: String = q
@@ -558,22 +535,10 @@ impl State {
                 .iter()
                 .filter_map(|id| self.lib.shows.get(id))
                 .collect(),
-            Route::Local => {
-                let mut v = self
-                    .lib
-                    .shows
-                    .values()
-                    .filter(|s| s.local())
-                    .collect::<Vec<_>>();
-                v.sort_by_key(|s| s.title.as_str());
-                v
-            }
             Route::Search(q, p)
                 if !q.is_empty()
                     && *p == 1
-                    && (self.options.offline
-                        || !self.page.note.is_empty()
-                        || self.error.is_some())
+                    && (!self.page.note.is_empty() || self.error.is_some())
                     && !self.options.source.isolated() =>
             {
                 let mut result = self.page.items.iter().collect::<Vec<_>>();
@@ -595,175 +560,17 @@ impl State {
         }
         items
     }
-    pub fn bound(&self, id: &str) -> Option<&Show> {
-        self.lib
+    pub fn official_episode(&mut self, id: &str, index: usize) {
+        let Some(yingke_core::Media::Official(path)) = self
+            .lib
             .shows
-            .values()
-            .find(|s| s.origin.as_deref() == Some(id) && s.local())
-    }
-    fn refresh_local(&mut self, id: &str) -> Result<(), String> {
-        let old = self.lib.shows.get(id).ok_or("此记录已移除")?;
-        let path = local_path(old).ok_or("请先添加可用的视频或片单")?;
-        let mut show = import(&path).map_err(|e| e.to_string())?;
-        if let Some(group) = &old.group {
-            show.group = Some(group.clone());
-        }
-        if old.origin.is_some() {
-            Self::merge(&mut show, old);
-            show.origin = old.origin.clone();
-        }
-        self.lib.shows.insert(id.into(), show);
-        Ok(())
-    }
-    fn merge(show: &mut Show, meta: &Show) {
-        show.title = meta.title.clone();
-        show.cover = meta.cover.clone();
-        show.tags = meta.tags.clone();
-        show.intro = meta.intro.clone();
-        show.people = meta.people.clone();
-        show.group = meta.group.clone();
-    }
-    pub fn detach(&mut self, id: &str) {
-        let Some(prev) = self.bound(id) else { return };
-        let item = Self::separate(prev);
-        self.record(&item);
-        self.lib.shows.insert(item.id.clone(), item);
-        self.notify("已解除关联，文件和进度均已保留");
-    }
-    fn separate(prev: &Show) -> Show {
-        if let Some(path) = local_path(prev) {
-            if let Ok(item) = import(&path) {
-                return item;
-            }
-            return Show {
-                id: prev.id.clone(),
-                title: path
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-                tags: vec!["本地片库".into()],
-                ..Default::default()
-            };
-        }
-        prev.clone()
-    }
-    fn add_local(&mut self, mut show: Show, bind: Option<&str>) -> String {
-        if let Some(id) = bind
-            && let Some(meta) = self.lib.shows.get(id)
-        {
-            Self::merge(&mut show, meta);
-            show.origin = Some(id.into());
-            let mut retired = Vec::new();
-            for s in self
-                .lib
-                .shows
-                .values_mut()
-                .filter(|s| s.origin.as_deref() == Some(id) && s.id != show.id)
-            {
-                *s = Self::separate(s);
-                retired.push(s.clone());
-            }
-            for old in retired {
-                self.record(&old)
-            }
-        } else if let Some(old) = self.lib.shows.get(&show.id)
-            && old.origin.is_some()
-        {
-            Self::merge(&mut show, old);
-            show.origin = old.origin.clone();
-        }
-        self.record(&show);
-        let id = show.id.clone();
-        self.lib.shows.insert(id.clone(), show);
-        id
-    }
-    pub fn open(&mut self, path: &Path, bind: Option<&str>, play: bool) {
-        let id = match import(path) {
-            Ok(show) => self.add_local(show, bind),
-            Err(yingke_core::ImportError::Empty) if path.is_dir() && bind.is_none() => {
-                let mut dirs = std::fs::read_dir(path)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .map(|e| e.path())
-                    .filter(|p| p.is_dir())
-                    .take(100)
-                    .collect::<Vec<_>>();
-                dirs.sort_by_cached_key(|x| yingke_core::numeric(&x.to_string_lossy()));
-                let group = format!(
-                    "folder:{}",
-                    path.canonicalize().unwrap_or_default().display()
-                );
-                let ids = dirs
-                    .iter()
-                    .filter_map(|p| import(p).ok())
-                    .map(|mut s| {
-                        s.group = Some(group.clone());
-                        self.add_local(s, None)
-                    })
-                    .collect::<Vec<_>>();
-                let Some(id) = ids
-                    .iter()
-                    .filter_map(|id| self.lib.history.get(id).map(|p| (p.updated, id)))
-                    .max()
-                    .map(|(_, id)| id)
-                    .or_else(|| ids.first())
-                    .cloned()
-                else {
-                    self.notify("此目录没有可播放的视频");
-                    return;
-                };
-                id
-            }
-            Err(e) => {
-                self.notify(e.to_string());
-                return;
-            }
-        };
-        if play {
-            self.resume(&id)
-        } else {
-            self.go(Route::Detail(id))
-        }
-    }
-    pub fn select(&mut self, tx: &mut Tx, folder: bool, bind: Option<String>) {
-        let options = FileDialogOptions {
-            title: if bind.is_some() {
-                "关联获准使用的本地片源"
-            } else if folder {
-                "选择含分集的文件夹"
-            } else {
-                "打开视频或 M3U 片单"
-            }
-            .into(),
-            ..Default::default()
-        };
-        let callback = move |s: &mut State, answer: rune::FileDialogResult, _: &mut Tx| match answer
-        {
-            Ok(Some(p)) => s.open(&p, bind.as_deref(), bind.is_none()),
-            Ok(None) => {}
-            Err(_) => s.notify("无法打开文件选择器，请拖入视频或片单"),
-        };
-        if folder {
-            tx.open_folder(options, callback)
-        } else {
-            tx.open_file(
-                options
-                    .filter(
-                        "视频和片单",
-                        &["video/*", "mp4", "mkv", "m3u", "webm", "mov", "ts"],
-                    )
-                    .filter("全部文件", &["*"]),
-                callback,
-            )
-        }
-    }
-    pub fn open_public(&mut self, id: &str, path: &str) {
-        if self.options.offline {
-            self.notify("离线模式无法打开红果，请先关联本地片源");
+            .get(id)
+            .and_then(|s| s.episodes.get(index))
+            .map(|ep| &ep.source)
+        else {
+            self.notify("红果没有列出这一集的网页入口");
             return;
-        }
+        };
         if let Some(url) = yingke_hongguo::public_player(id, path) {
             std::thread::spawn(move || {
                 let _ = std::process::Command::new("xdg-open").arg(url).status();
@@ -773,27 +580,7 @@ impl State {
             self.notify("这个播放入口已失效，请刷新详情");
         }
     }
-    pub fn official_episode(&mut self, id: &str, index: usize) {
-        let path = self
-            .lib
-            .shows
-            .get(id)
-            .and_then(|s| s.episodes.get(index))
-            .and_then(|ep| match &ep.source {
-                yingke_core::Media::Official(path) => Some(path.clone()),
-                _ => None,
-            });
-        if let Some(path) = path {
-            self.open_public(id, &path)
-        } else {
-            self.notify("红果没有列出这一集的网页入口")
-        }
-    }
     fn remote_start(&mut self, id: &str, n: usize) {
-        if self.options.offline {
-            self.notify("请联网后再试");
-            return;
-        }
         let Some(show) = self.lib.shows.get(id) else {
             self.notify("暂时无法获取分集");
             return;
@@ -830,56 +617,23 @@ impl State {
         self.play(id, idx, pos)
     }
     pub fn resume(&mut self, id: &str) {
-        if !id.starts_with("local:") {
-            if let Some(s) = self.bound(id) {
-                return self.resume(&s.id.clone());
-            }
-            if self.options.offline {
-                self.notify("离线模式无法播放网络视频");
-                return;
-            }
-            if self
-                .lib
-                .shows
-                .get(id)
-                .is_none_or(|show| show.episodes.is_empty())
-                && !matches!(&self.route,Route::Detail(other) if other==id)
-            {
-                self.go(Route::Detail(id.into()));
-                if self.loading {
-                    self.options.watch = Some(0);
-                    return;
-                }
-            }
-            if self.loading && matches!(&self.route,Route::Detail(other) if other==id) {
-                self.options.watch = Some(0);
-            } else {
-                self.remote_start(id, 0)
-            }
-            return;
-        }
-        if let Err(e) = self.refresh_local(id) {
-            self.notify(e);
-            return;
-        }
-        let item = &self.lib.shows[id];
-        let (idx, time) = self
+        if self
             .lib
-            .history
+            .shows
             .get(id)
-            .filter(|_| self.settings().resume)
-            .map_or((0, 0.), |p| p.resume(item));
-        self.play(id, idx, time)
+            .is_none_or(|show| show.episodes.is_empty())
+            && !matches!(&self.route, Route::Detail(other) if other == id)
+        {
+            self.go(Route::Detail(id.into()));
+        }
+        if self.loading && matches!(&self.route, Route::Detail(other) if other == id) {
+            self.options.watch = Some(0);
+        } else {
+            self.remote_start(id, 0)
+        }
     }
     pub fn tick(&mut self, _now: f64, tx: &mut Tx) -> bool {
         let mut redraw = self.receive();
-        if let Some(p) = self.options.file.take() {
-            self.open(&p, None, true);
-            if self.route != Route::Player {
-                self.go(Route::Local);
-            }
-            redraw = true;
-        }
         if let Some(e) = self.store.error() {
             self.notify(e.to_string());
             redraw = true
@@ -912,7 +666,8 @@ impl Drop for State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn harness(suffix: &str, f: impl FnOnce(&mut State, &Path)) {
+    use std::path::Path;
+    fn harness(suffix: &str, f: impl FnOnce(&mut State)) {
         let dir = std::env::temp_dir().join(format!(
             "yingke-{}-{suffix}-{}",
             std::process::id(),
@@ -920,19 +675,34 @@ mod tests {
         ));
         let (store, lib) = Store::start(&dir.join("library.db")).unwrap();
         let opts = Options {
-            offline: true,
             silent: true,
             ..Default::default()
         };
         let mut s = State::init(opts, store, lib, dir.join("cache"));
-        f(&mut s, &dir);
+        f(&mut s);
         assert!(s.store.flush().unwrap());
         drop(s);
         std::fs::remove_dir_all(dir).unwrap()
     }
     #[test]
+    fn rejects_file_arguments_and_removed_modes() {
+        for args in [
+            &["movie.mp4"][..],
+            &["/tmp/series"],
+            &["--", "list.m3u"],
+            &["--local"],
+            &["--offline"],
+        ] {
+            assert!(Options::from_args(args.iter().map(Into::into)).is_none());
+        }
+    }
+    #[test]
     fn sources_scope_cache_history_and_available_charts() {
-        let parse = |args: &[&str]| Options::from_args(args.iter().map(Into::into)).source;
+        let parse = |args: &[&str]| {
+            Options::from_args(args.iter().map(Into::into))
+                .unwrap()
+                .source
+        };
         let paths = |s: &Source| s.paths(Path::new("data"), Path::new("cache"));
         let builtin = parse(&[]);
         assert!(matches!(builtin, Source::Hongguo));
@@ -965,8 +735,7 @@ mod tests {
     #[test]
     fn incomplete_detail_is_retried_but_a_full_list_is_reused() {
         use yingke_core::{Episode, Media};
-        harness("retry-detail", |s, _| {
-            s.options.offline = false;
+        harness("retry-detail", |s| {
             let id = "9000001";
             let route = Route::Detail(id.into());
             let page = |count: u32| Page {
@@ -1000,8 +769,7 @@ mod tests {
     #[test]
     fn fresh_detail_resumes_its_real_episode_or_waits_for_selection() {
         use yingke_core::{Episode, Media, Progress};
-        harness("resume-switch", |s, _| {
-            s.options.offline = false;
+        harness("resume-switch", |s| {
             let id = "9000001";
             s.lib.update(
                 id,
@@ -1042,7 +810,7 @@ mod tests {
     }
     #[test]
     fn only_recent_and_explicit_submissions_change_search_results() {
-        harness("manual-search", |s, _| {
+        harness("manual-search", |s| {
             s.submit_search("  暮色列车  ");
             let results = s.route.clone();
             let generation = s.generation;
@@ -1065,7 +833,7 @@ mod tests {
     }
     #[test]
     fn repeated_submit_retries_a_failed_search_once_it_has_finished() {
-        harness("retry-search", |s, _| {
+        harness("retry-search", |s| {
             s.submit_search("暮色");
             let generation = s.generation;
             s.page.note = "全站搜索请求被拒绝（HTTP 444）".into();
@@ -1083,7 +851,7 @@ mod tests {
     }
     #[test]
     fn out_of_order_and_pagination() {
-        harness("search", |s, _| {
+        harness("search", |s| {
             s.go(Route::Search("春".into(), 1));
             let stale = s.generation;
             s.go(Route::Search("春天".into(), 1));
@@ -1103,7 +871,7 @@ mod tests {
     }
     #[test]
     fn late_stream_and_comment_results_are_discarded() {
-        harness("late", |s, _| {
+        harness("late", |s| {
             use tokio_util::sync::CancellationToken;
             use yingke_hongguo::Error;
             s.route = Route::Player;
@@ -1135,8 +903,8 @@ mod tests {
         })
     }
     #[test]
-    fn empty_search_stays_empty_until_local_fallback_is_shown() {
-        harness("empty-search", |s, _| {
+    fn empty_search_stays_empty_until_browsed_titles_are_included() {
+        harness("empty-search", |s| {
             s.route = Route::Search("暮色".into(), 1);
             s.lib.shows.insert(
                 "9000001".into(),
@@ -1146,58 +914,14 @@ mod tests {
                     ..Default::default()
                 },
             );
-            s.options.offline = false;
             assert!(s.list().is_empty());
-            s.page.note = "当前只检索公开目录和本地片库".into();
+            s.page.note = "当前只检索公开目录和已浏览剧目".into();
             assert_eq!(s.list().len(), 1);
             s.options.source = Source::Api {
                 root: "https://example.test".into(),
                 only: true,
             };
             assert!(s.list().is_empty());
-        })
-    }
-    #[test]
-    fn resume_and_unbind() {
-        harness("season", |s, dir| {
-            let base = dir.join("剧集");
-            for season in ["S01", "S02"] {
-                std::fs::create_dir_all(base.join(season)).unwrap();
-                for name in ["E2.mp4", "E10.mp4"] {
-                    std::fs::write(base.join(season).join(name), []).unwrap();
-                }
-            }
-            s.open(&base, None, false);
-            let first = import(&base.join("S01")).unwrap();
-            let second = import(&base.join("S02")).unwrap();
-            assert_eq!(s.route, Route::Detail(first.id.clone()));
-            let p = yingke_core::Progress {
-                index: 1,
-                position: 8.5,
-                duration: 24.,
-                updated: 12,
-                episode_id: second.episodes[1].id.clone(),
-                ..Default::default()
-            };
-            s.lib.update(&second.id, p);
-            s.open(&base, None, false);
-            assert_eq!(s.route, Route::Detail(second.id.clone()));
-            assert_eq!(s.lib.history[&second.id].resume(&second), (1, 8.5));
-            let id = "7481108346636864536";
-            s.lib.shows.insert(
-                id.into(),
-                Show {
-                    id: id.into(),
-                    title: "家里家外".into(),
-                    ..Default::default()
-                },
-            );
-            s.open(&base.join("S02"), Some(id), false);
-            assert_eq!(s.bound(id).unwrap().id, second.id);
-            s.detach(id);
-            assert!(s.bound(id).is_none());
-            assert_eq!(s.lib.shows[&second.id].title, "S02");
-            assert_eq!(s.lib.history[&second.id].resume(&second), (1, 8.5));
         })
     }
 }

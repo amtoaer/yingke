@@ -3,7 +3,6 @@ pub mod ipc;
 mod library;
 pub use library::*;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Person {
@@ -25,16 +24,12 @@ pub struct Show {
     pub tags: Vec<String>,
     pub people: Vec<Person>,
     pub group: Option<String>,
-    pub origin: Option<String>,
     pub total: u32,
     pub accessible: Option<u32>,
     pub metric: String,
     pub episodes: Vec<Episode>,
 }
 impl Show {
-    pub fn local(&self) -> bool {
-        self.id.starts_with("local:")
-    }
     pub fn matches(&self, q: &str) -> bool {
         let q = q.trim().to_lowercase();
         self.title.to_lowercase().contains(&q)
@@ -54,10 +49,8 @@ pub struct Episode {
     pub title: String,
     pub source: Media,
 }
-/// Only an explicit user import may create a local file or an arbitrary HTTPS media source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Media {
-    File(std::path::PathBuf),
     Https(String),
     /// Temporary loopback proxy owned by the current playback session.
     Loopback(String),
@@ -80,9 +73,6 @@ impl Episode {
             _ => index as u32 + 1,
         }
     }
-    pub fn remote(&self) -> bool {
-        matches!(&self.source, Media::Official(_) | Media::Catalogue { .. })
-    }
 }
 impl Show {
     pub fn has_catalogue(&self) -> bool {
@@ -90,13 +80,9 @@ impl Show {
             .first()
             .is_some_and(|e| matches!(e.source, Media::Catalogue { .. }))
     }
-    pub fn progress_id(&self, index: usize) -> Option<Cow<'_, str>> {
+    pub fn progress_id(&self, index: usize) -> Option<String> {
         let episode = self.episodes.get(index)?;
-        Some(if episode.remote() {
-            Cow::Owned(format!("episode:{}:{}", self.id, episode.number(index)))
-        } else {
-            Cow::Borrowed(&episode.id)
-        })
+        Some(format!("episode:{}:{}", self.id, episode.number(index)))
     }
     pub fn episodes_complete(&self) -> bool {
         self.total > 0
@@ -142,15 +128,12 @@ impl Progress {
         }
     }
     pub fn locate(&self, show: &Show) -> Option<usize> {
-        if show.local() {
-            return show.episode_index(&self.episode_id);
-        }
         let number = u32::try_from(self.index).ok()?.checked_add(1)?;
         let mut candidates = show
             .episodes
             .iter()
             .enumerate()
-            .filter(|(i, ep)| ep.remote() && ep.number(*i) == number);
+            .filter(|(i, ep)| ep.number(*i) == number);
         let (index, _) = candidates.next()?;
         (candidates.next().is_none() && show.progress_id(index)? == self.episode_id)
             .then_some(index)
@@ -164,7 +147,7 @@ impl Progress {
             return Some((next, 0.));
         }
         let episode = &show.episodes[i];
-        if episode.remote() && (i + 1 < show.episodes.len() || episode.number(i) < show.total) {
+        if i + 1 < show.episodes.len() || episode.number(i) < show.total {
             return None;
         }
         Some((0, 0.))
@@ -377,7 +360,7 @@ mod tests {
             let from = series(web);
             let mut to = series(!web);
             let mut p = Progress {
-                episode_id: from.progress_id(1).unwrap().into_owned(),
+                episode_id: from.progress_id(1).unwrap(),
                 index: 3,
                 position: 37.,
                 ..Default::default()

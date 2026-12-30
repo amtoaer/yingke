@@ -3,9 +3,6 @@ use std::collections::HashSet;
 use yingke_core::Person;
 
 fn meta(s: &Show) -> String {
-    if s.local() {
-        return format!("本地片源  ·  {} 集", s.total);
-    }
     if !s.tags.is_empty() {
         return s
             .tags
@@ -47,15 +44,6 @@ fn poster(s: &S, t: T, x: &Show, w: f32, key: &str) -> El {
                     .child(label(tag, 11., 550., t["media-text"])),
             ),
         );
-    }
-    if x.local() && x.cover.is_empty() {
-        pic = pic.child(col().w(w).absolute(0., h - 40.).px(9.).child(line(
-            &x.title,
-            13.,
-            590.,
-            t["muted-foreground"],
-            w - 18.,
-        )));
     }
     let id = x.id.clone();
     let mut card = col()
@@ -108,24 +96,14 @@ fn fav(s: &S, t: T, x: &Show, key: &str) -> El {
 }
 fn launch(s: &S, t: T, x: &Show, k: &str) -> El {
     let id = x.id.clone();
-    let linked = s.bound(&id);
-    let native = x.local() || linked.is_some() || !s.options.offline;
-    let resume = if native {
-        s.lib.history.get(&linked.unwrap_or(x).id)
-    } else {
-        None
-    };
-    let title = if !native {
-        "离线".into()
-    } else if let Some(p) = resume.filter(|_| s.settings().resume) {
-        let current = linked.unwrap_or(x);
-        if !current.episodes.is_empty() {
-            match p.resume_target(current) {
+    let title = if let Some(p) = s.lib.history.get(&id).filter(|_| s.settings().resume) {
+        if !x.episodes.is_empty() {
+            match p.resume_target(x) {
                 None => "选择分集".into(),
                 Some((0, _)) if p.completed => "重新播放".into(),
-                Some((idx, _)) => format!("续看第 {} 集", current.episodes[idx].number(idx)),
+                Some((idx, _)) => format!("续看第 {} 集", x.episodes[idx].number(idx)),
             }
-        } else if p.completed && p.index + 1 >= current.total as usize {
+        } else if p.completed && p.index + 1 >= x.total as usize {
             "重新播放".into()
         } else {
             format!("续看第 {} 集", p.index + 1 + usize::from(p.completed))
@@ -133,14 +111,7 @@ fn launch(s: &S, t: T, x: &Show, k: &str) -> El {
     } else {
         "立即播放".into()
     };
-    button(
-        t,
-        k,
-        Some(if native { &PLAY } else { &EXTERNAL }),
-        &title,
-        true,
-        move |s, _| s.resume(&id),
-    )
+    button(t, k, Some(&PLAY), &title, true, move |s, _| s.resume(&id))
 }
 fn hero(s: &S, t: T, l: &Layout) -> El {
     let w = l.w;
@@ -333,13 +304,7 @@ fn home(s: &S, t: T, l: &Layout) -> El {
         main = main.child(hero(s, t, l));
     }
     if group.is_empty() {
-        return main.child(empty(
-            s,
-            t,
-            l,
-            "推荐暂时不可用",
-            "可以在本地片库打开视频或片单",
-        ));
+        return main.child(empty(s, t, l, "推荐暂时不可用", "请稍后重试或搜索剧名"));
     }
     let mut head = row()
         .w(l.w)
@@ -426,7 +391,7 @@ fn empty(s: &S, t: T, l: &Layout, title: &str, msg: &str) -> El {
         .h((l.h - 118.).clamp(195., 448.))
         .center()
         .gap(14.)
-        .child(icon(&OPEN, 31.).color(t["muted-foreground"]))
+        .child(icon(&EXPLORE, 31.).color(t["muted-foreground"]))
         .child(sub(
             t,
             if s.loading {
@@ -436,14 +401,6 @@ fn empty(s: &S, t: T, l: &Layout, title: &str, msg: &str) -> El {
             },
         ))
         .child(hint(t, msg))
-        .child(button(
-            t,
-            "use-local",
-            Some(&OPEN),
-            "打开视频或片单",
-            true,
-            |s, tx| s.select(tx, false, None),
-        ))
 }
 fn pagination(s: &S, t: T) -> El {
     let n = s.route.page();
@@ -746,7 +703,7 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
 }
 fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
     let Some(x) = s.lib.shows.get(id) else {
-        return empty(s, t, l, "未找到剧集资料", "可以重试或打开本地片源");
+        return empty(s, t, l, "未找到剧集资料", "请稍后重试");
     };
     let mut page = col().w(l.w).gap(22.);
     let small = l.w < 540.;
@@ -775,7 +732,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
             format!(
                 "{}{}",
                 meta(x),
-                if !x.local() && x.total > 0 && (!x.tags.is_empty() || !x.metric.is_empty()) {
+                if x.total > 0 && (!x.tags.is_empty() || !x.metric.is_empty()) {
                     format!("    /    全 {} 集", x.total)
                 } else {
                     String::new()
@@ -848,7 +805,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
             .lib
             .shows
             .values()
-            .filter(|other| other.group.as_ref() == Some(group) && x.local() == other.local())
+            .filter(|other| other.group.as_ref() == Some(group))
             .collect::<Vec<_>>();
         if seasons.len() > 1 {
             seasons.sort_by_cached_key(|s| (yingke_core::numeric(&s.title), s.title.clone()));
@@ -903,116 +860,36 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
         )
     }
     page = page.child(rule(t));
-    if x.local() && !x.episodes.is_empty() {
-        let mut head = row()
-            .w(l.w)
-            .center_y()
-            .gap(11.)
-            .child(sub(t, "选集"))
-            .child(hint(t, format!("全 {} 集", x.total)));
-        if let Some(p) = s.lib.history.get(&x.id) {
-            head = head.child(space()).child(hint(
-                t,
-                format!("上次看到第 {} 集 · {}", p.index + 1, timestamp(p.position)),
-            ))
-        }
-        page = page.child(head).child(episodes(
-            s,
-            t,
-            x,
-            l.w,
-            if l.cols == 6 {
-                12
-            } else if l.cols == 5 {
-                8
-            } else {
-                6
-            },
-            false,
-        ));
-    } else if !x.local() {
-        let key = x.id.clone();
-        let key2 = key.clone();
-        let web = id.to_string();
-        let mut controls = row().gap(10.);
-        if !s.options.source.isolated() {
-            controls = controls.child(button(
-                t,
-                "web",
-                Some(&EXTERNAL),
-                "浏览器打开",
-                false,
-                move |s, _| s.open_public(&web, &format!("/player/{web}")),
-            ));
-        }
-        if let Some(local) = s.bound(id) {
-            let local_id = local.id.clone();
-            controls = controls.child(button(
-                t,
-                "binding",
-                Some(&LIST),
-                "本地选集",
-                true,
-                move |s, _| s.go(R::Detail(local_id.clone())),
-            ));
-        }
-        controls = controls.child(button(
-            t,
-            "attach",
-            Some(&OPEN),
-            "关联片源",
-            false,
-            move |s, tx| s.select(tx, false, Some(key.clone())),
-        ));
-        if !small {
-            controls = controls.child(button(
-                t,
-                "attach-dir",
-                None,
-                "关联系列目录",
-                false,
-                move |s, tx| s.select(tx, true, Some(key2.clone())),
-            ))
-        }
-        let key3 = id.to_string();
-        let complete = x.episodes_complete();
-        let count = if complete {
-            format!("全 {} 集", x.total)
-        } else if s.options.offline {
-            "联网后可加载分集".into()
-        } else if x.total > 0 {
-            format!("已加载 {} / {} 集", x.episodes.len(), x.total)
-        } else {
-            "暂未加载分集".into()
-        };
-        let mut heading = row()
-            .w(l.w)
-            .center_y()
-            .gap(9.)
-            .child(sub(t, "选集"))
-            .child(hint(t, count))
-            .child(space());
-        if !complete && !s.options.offline && !s.loading && s.error.is_none() {
-            heading = heading.child(chip(t, "reload-episodes", "重新加载", false, |s, _| {
-                s.reload(true)
-            }));
-        }
-        if s.bound(id).is_some() {
-            heading = heading.child(chip(t, "detach", "解除关联", false, move |s, _| {
-                s.detach(&key3)
-            }));
-        }
-        let mut section = col().w(l.w).gap(12.).child(heading);
-        if !x.episodes.is_empty() {
-            section = section.child(episodes(s, t, x, l.w, if l.narrow { 6 } else { 12 }, false));
-        }
-        page = page.child(section.child(controls));
+    let complete = x.episodes_complete();
+    let count = if complete {
+        format!("全 {} 集", x.total)
+    } else if x.total > 0 {
+        format!("已加载 {} / {} 集", x.episodes.len(), x.total)
+    } else {
+        "暂未加载分集".into()
+    };
+    let mut heading = row()
+        .w(l.w)
+        .center_y()
+        .gap(9.)
+        .child(sub(t, "选集"))
+        .child(hint(t, count))
+        .child(space());
+    if !complete && !s.loading && s.error.is_none() {
+        heading = heading.child(chip(t, "reload-episodes", "重新加载", false, |s, _| {
+            s.reload(true)
+        }));
     }
+    let mut section = col().w(l.w).gap(12.).child(heading);
+    if !x.episodes.is_empty() {
+        section = section.child(episodes(s, t, x, l.w, if l.narrow { 6 } else { 12 }, false));
+    }
+    page = page.child(section);
     let mut related = s
         .lib
         .shows
         .values()
-        .filter(|item| item.id != x.id && !item.local())
+        .filter(|item| item.id != x.id)
         .filter(|other| {
             other
                 .people
@@ -1022,7 +899,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
         })
         .collect::<Vec<_>>();
     related.sort_by_key(|v| v.title.as_str());
-    if !x.local() && !s.page.related.is_empty() {
+    if !s.page.related.is_empty() {
         related = s
             .page
             .related
@@ -1167,29 +1044,6 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
                 ));
             }
         }
-        R::Local => {
-            list = list
-                .child(
-                    row()
-                        .gap(10.)
-                        .child(button(
-                            t,
-                            "file",
-                            Some(&OPEN),
-                            "打开文件",
-                            true,
-                            |s, tx| s.select(tx, false, None),
-                        ))
-                        .child(button(t, "folder", None, "导入目录", false, |s, tx| {
-                            s.select(tx, true, None)
-                        })),
-                )
-                .child(
-                    hint(t, "支持本地视频、分集目录和 M3U 片单。拖入窗口即可打开。")
-                        .w(l.w)
-                        .wrap(),
-                )
-        }
         R::Search(q, _) if !q.is_empty() => {
             let mut seen = HashSet::new();
             let mut matching = s
@@ -1204,7 +1058,7 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
                 list = list.child(actors(s, t, l, matching))
             }
             if s.error.is_some() {
-                list = list.child(hint(t, "以下仅匹配已浏览剧目和本地片库"))
+                list = list.child(hint(t, "以下仅匹配已浏览剧目"))
             }
         }
         _ => {}
@@ -1213,9 +1067,8 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
     if items.is_empty() {
         let (title, msg) = match s.route {
             R::Saved => ("还没有追剧", "在发现页或剧集详情点击追剧"),
-            R::Local => ("本地片库为空", "打开视频后会自动加入片库"),
             R::Search(..) if s.error.is_some() => {
-                ("本地没有匹配内容", "网络恢复后可以重试在线搜索")
+                ("已浏览剧目中没有匹配内容", "网络恢复后可以重试在线搜索")
             }
             R::Search(..) => ("没有找到匹配的内容", "尝试其他剧名、题材或演员"),
             _ => ("暂时没有内容", "请稍后重试"),
@@ -1235,7 +1088,6 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         R::Charts(..) => "短剧排行榜",
         R::Stars(..) => "剧星榜",
         R::Saved => "我的追剧",
-        R::Local => "本地片库",
         R::History => "观看历史",
         R::Settings => "设置",
         R::Themes => "外观主题",

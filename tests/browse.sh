@@ -18,9 +18,6 @@ snap new-theme
 click 86 772
 sleep 1
 snap settings
-click 86 424
-sleep 1
-snap library
 ctrl k
 sleep .2
 wtype -s 150 '家里家外'

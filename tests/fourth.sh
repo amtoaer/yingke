@@ -1,4 +1,4 @@
-# Import the second season, then explicitly navigate to its fourth episode.
+# Navigate to the fourth episode without replacing the worker.
 wait_match 'session=1 ep=1 .*path=Direct' 40
 worker=$(pgrep -P "$app" -f 'yingke-mpv.*--worker')
 for i in 2 3 4;do

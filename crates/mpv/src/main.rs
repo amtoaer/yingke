@@ -78,6 +78,7 @@ impl Player {
             ("audio-file-auto", "no"),
             ("sub-auto", "no"),
             ("autoload-files", "no"),
+            ("drag-and-drop", "no"),
             ("hwdec", args.decoder.option()),
             ("tls-verify", "yes"),
         ] {
@@ -142,14 +143,6 @@ impl Player {
     }
     fn load(&mut self, args: Start) -> Result<()> {
         let path = match &args.source {
-            Media::File(p) => {
-                ensure!(
-                    p.is_absolute() && p.is_file() && yingke_core::video(p),
-                    "所选视频无法读取"
-                );
-                p.to_str()
-                    .ok_or_else(|| anyhow::anyhow!("文件名无法表示为 UTF-8"))?
-            }
             Media::Https(s) => {
                 https_url(s)?;
                 s.as_str()

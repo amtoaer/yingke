@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="yingke-desktop-") as d:
              YINGKE_METRICS="1",PULSE_SERVER="unix:"+d+"/pulse",PIPEWIRE_REMOTE="yingke-isolated")
     log=Path(d)/"metrics"
     with log.open("w") as f:
-        proc=subprocess.Popen([sys.argv[1],"--offline","--null-audio","samples/暮色列车.mp4"],env=env,stdout=f,stderr=f)
+        proc=subprocess.Popen([sys.argv[1],"--null-audio",*sys.argv[2:]],env=env,stdout=f,stderr=f)
         end=time.monotonic()+30
         window=False
         try:

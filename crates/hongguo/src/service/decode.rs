@@ -379,7 +379,7 @@ mod tests {
         assert!(item.has_catalogue());
         assert_eq!(
             yingke_core::Progress {
-                episode_id: item.progress_id(1).unwrap().into_owned(),
+                episode_id: item.progress_id(1).unwrap(),
                 index: 3,
                 position: 17.5,
                 ..Default::default()

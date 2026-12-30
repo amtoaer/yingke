@@ -25,6 +25,6 @@ display=${socket##*/niri.}
 display=${display%%.*}
 [[ $display != wayland-1 && -S "$base/$display" ]]
 export NIRI_SOCKET="$socket" WAYLAND_DISPLAY="$display" XDG_CURRENT_DESKTOP=niri
-python3 tests/niri.py "$exe" >"$root/nested.log" 2>&1 || { tail -9 "$root/nested.log"; exit 1; }
+python3 tests/niri.py "$exe" "$@" >"$root/nested.log" 2>&1 || { tail -9 "$root/nested.log"; exit 1; }
 tail -8 "$root/nested.log"
 exit 0
