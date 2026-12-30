@@ -509,4 +509,28 @@ mod tests {
             "080210041a043836363222123132333435363738393031323334353637382a184151454241514542415145424151454241514542415145423208216e6f7065726d2138efc06c40efc06c480650efc06c5a08216e6f7473657421620f417369612f5368616e676861692c386a057a685f434e70088501000000008d01000000009501000000009d0100000000a50100000000ad0100000000b201023136b80152c00148c80180a0abfef962d00180a0abfef962d80180a0abfef962e00180a0abfef962e80101f2010a32353035335254343743fa01055265646d6982020a323530353352543437438a020a323530353352543437439202065869616f6d699a02055265646d69a202055265646d69b0023e"
         );
     }
+
+    #[test]
+    fn search_requests_use_the_combined_tab_and_matching_versions() {
+        let profile = DeviceProfile {
+            device_id: "7100000000000001".into(),
+            iid: "7100000000000002".into(),
+            cdid: "00000000-0000-4000-8000-000000000000".into(),
+            version_code: "73932".into(),
+            version_name: "7.3.9.32".into(),
+            channel: "update_64".into(),
+        };
+        let process = Process {
+            nonce: "AQEBAQEBAQEBAQEBAQEBAQEB".into(),
+            started_ms: 1700000000000,
+        };
+        let signed = signed_search("贴地武夫", 1, None, &profile, &process);
+        let query = signed.url.split_once('?').unwrap().1;
+        assert!(query.contains("query=%E8%B4%B4%E5%9C%B0%E6%AD%A6%E5%A4%AB"));
+        assert!(query.contains("tab_type=11"));
+        assert!(query.contains("version_code=73932"));
+        assert!(query.contains("manifest_version_code=73932"));
+        assert!(query.contains("update_version_code=73932"));
+        assert!(query.contains("pv_player=73932"));
+    }
 }

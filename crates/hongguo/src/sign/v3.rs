@@ -694,23 +694,14 @@ pub fn build_medusa_values(
 }
 
 fn device_pairs(profile: &DeviceProfile, base_version: bool) -> Vec<(&'static str, String)> {
-    let (version_code, version_name, manifest, update, pv) = if base_version {
-        (
-            profile.version_code.clone(),
-            profile.version_name.clone(),
-            "71332".to_string(),
-            "71332".to_string(),
-            "71332".to_string(),
-        )
+    let (version_code, version_name) = if base_version {
+        (profile.version_code.clone(), profile.version_name.clone())
     } else {
-        (
-            "73532".to_string(),
-            "7.3.5.32".to_string(),
-            "73532".to_string(),
-            "73532".to_string(),
-            "73532".to_string(),
-        )
+        ("73532".to_string(), "7.3.5.32".to_string())
     };
+    let manifest = version_code.clone();
+    let update = version_code.clone();
+    let pv = version_code.clone();
     vec![
         ("ac", "wifi".into()),
         ("channel", "update_64".into()),
@@ -755,7 +746,7 @@ pub fn signed_search(
     let mut base = device_pairs(profile, true);
     base.push(("query", keyword.chars().take(80).collect()));
     base.push(("count", "20".into()));
-    base.push(("tab_type", "29".into()));
+    base.push(("tab_type", "11".into()));
     base.push(("bookshelf_search_plan", "4".into()));
     base.push(("search_source", "1".into()));
     base.push(("tab_name", "feed".into()));

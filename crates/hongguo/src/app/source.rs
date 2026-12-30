@@ -200,17 +200,20 @@ impl AppSource {
             .ok_or(Error::Shape)?;
         let tab = tabs
             .iter()
-            .find(|t| t["tab_type"].as_i64() == Some(29))
-            .or_else(|| tabs.iter().find(|t| t["tab_type"].as_i64() == Some(11)));
+            .find(|t| t["tab_type"].as_i64() == Some(11))
+            .or_else(|| tabs.iter().find(|t| t["tab_type"].as_i64() == Some(29)));
         let Some(tab) = tab else {
             return Err(Error::Shape);
         };
         let mut seen = HashSet::new();
         let mut items = Vec::new();
+        let mut top_video_count = 0u32;
+        let mut top_matched_count = 0u32;
+        let mut trailing_unmatched = 0u32;
         for cell in tab["data"].as_array().into_iter().flatten() {
             let mut candidates = Vec::new();
             if let Some(video) = find_video(cell) {
-                candidates.push((cell, video));
+                candidates.push((cell, video, false));
             }
             let nested = cell["lynx_data"]
                 .as_str()
@@ -221,10 +224,10 @@ impl AppSource {
                 .or_else(|| cell["cell_data"].as_array());
             for subcell in subcells.into_iter().flatten() {
                 if let Some(video) = find_video(subcell) {
-                    candidates.push((subcell, video));
+                    candidates.push((subcell, video, true));
                 }
             }
-            for (cell, video) in candidates {
+            for (cell, video, nested) in candidates {
                 let id = text(&video["series_id"]);
                 let title = clean_title(
                     &pick_text(&cell["search_high_light"]["title"]["text"])
@@ -235,7 +238,17 @@ impl AppSource {
                 if id.is_empty() || id.len() > 30 || title.is_empty() || !seen.insert(id.clone()) {
                     continue;
                 }
-                if !matches_keyword(keyword, &video, &title, &cell) {
+                let matched = matches_keyword(keyword, &video, &title, &cell);
+                if !nested {
+                    top_video_count += 1;
+                    if matched {
+                        top_matched_count += 1;
+                        trailing_unmatched = 0;
+                    } else {
+                        trailing_unmatched += 1;
+                    }
+                }
+                if !matched {
                     continue;
                 }
                 items.push(Show {
@@ -256,7 +269,10 @@ impl AppSource {
                 });
             }
         }
-        let has_more = tab["has_more"] == true;
+        let reached_tail = items.is_empty()
+            || trailing_unmatched >= 10
+            || (trailing_unmatched >= 8 && top_matched_count * 4 <= top_video_count);
+        let has_more = !reached_tail && tab["has_more"] == true;
         let mut cursors = self.inner.searches.lock().await;
         if has_more {
             let cursor = SearchCursor {
