@@ -46,21 +46,29 @@ fn close_to_tray() -> Result<()> {
     let mut app = desk.play("1", &["--paused"])?;
     app.direct(1, 1)?;
     let worker = app.worker()?;
-    let wait_for_window = |visible| -> Result<()> {
+    let wait_for_windows = |main, pip| -> Result<()> {
         for _ in 0..80 {
             let tree = desk.run("swaymsg", &["-t", "get_tree", "-r"])?;
-            if String::from_utf8_lossy(&tree).contains("io.github.amtoaer.Yingke") == visible {
+            let tree = String::from_utf8_lossy(&tree);
+            if tree.contains(r#""映刻""#) == main && tree.contains("映刻 · 小窗播放") == pip
+            {
                 return Ok(());
             }
             sleep(100);
         }
-        anyhow::bail!("expected window visible={visible}")
+        anyhow::bail!("expected visible windows main={main} pip={pip}")
     };
     desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
-    wait_for_window(false)?;
+    wait_for_windows(false, false)?;
     assert_eq!(app.worker()?, worker);
     desk.pointer.click(1268, 789)?;
-    wait_for_window(true)?;
+    wait_for_windows(true, false)?;
+    desk.key("w")?;
+    wait_for_windows(true, true)?;
+    desk.run("swaymsg", &["-q", r#"[title="^映刻$"] kill"#])?;
+    wait_for_windows(false, true)?;
+    desk.pointer.click(428, 282)?;
+    wait_for_windows(true, false)?;
     desk.key("space")?;
     app.wait("player tick session=1 ep=1 pos=[1-9].*pause=false .*path=Direct")?;
     assert_eq!(app.worker()?, worker);
@@ -70,9 +78,9 @@ fn close_to_tray() -> Result<()> {
             "-M", "ctrl", "-s", "80", "-k", "w", "-s", "80", "-m", "ctrl",
         ],
     )?;
-    wait_for_window(false)?;
+    wait_for_windows(false, false)?;
     desk.run("swaymsg", &["-q", "reload"])?;
-    wait_for_window(true)?;
+    wait_for_windows(true, false)?;
     app.close()?;
     Ok(())
 }
@@ -190,28 +198,38 @@ fn nested_niri() -> Result<()> {
         .env("XDG_CURRENT_DESKTOP", "niri");
     let mut app = desk.spawn(command, &["--show", SID, "--episode", "1"])?;
     app.direct(1, 1)?;
-    let mut niri = desk.command("niri");
-    let output = niri
-        .env("NIRI_SOCKET", root.join(&socket))
-        .args(["msg", "--json", "windows"])
-        .output()?;
-    let windows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout)?;
-    let own = windows
-        .iter()
-        .find(|win| win["pid"] == app.pid() && win["app_id"] == "io.github.amtoaer.Yingke")
-        .context("test window")?;
-    let status = desk
-        .command("niri")
-        .env("NIRI_SOCKET", root.join(&socket))
-        .args([
-            "msg",
-            "action",
-            "close-window",
-            "--id",
-            &own["id"].to_string(),
-        ])
-        .status()?;
-    ensure!(status.success());
+    let niri = |args: &[&str]| -> Result<Vec<u8>> {
+        let output = desk
+            .command("niri")
+            .env("NIRI_SOCKET", root.join(&socket))
+            .args(["msg", "--json"])
+            .args(args)
+            .output()?;
+        ensure!(output.status.success(), "niri {args:?} failed");
+        Ok(output.stdout)
+    };
+    let focused = |title: &str| -> Result<serde_json::Value> {
+        for _ in 0..50 {
+            let window: serde_json::Value = serde_json::from_slice(&niri(&["focused-window"])?)?;
+            if window["pid"] == app.pid() && window["title"] == title {
+                return Ok(window);
+            }
+            sleep(100);
+        }
+        anyhow::bail!("waiting for focus on {title}")
+    };
+    let main = focused("映刻")?;
+    assert_eq!(main["app_id"], "io.github.amtoaer.Yingke");
+    desk.pointer.click(788, 66)?;
+    focused("映刻 · 小窗播放")?;
+    niri(&["action", "move-window-to-workspace", "2"])?;
+    let pip = focused("映刻 · 小窗播放")?;
+    assert_ne!(pip["workspace_id"], main["workspace_id"]);
+    desk.pointer.click(428, 293)?;
+    let restored = focused("映刻")?;
+    assert_eq!(restored["id"], main["id"]);
+    assert_eq!(restored["workspace_id"], main["workspace_id"]);
+    niri(&["action", "close-window", "--id", &main["id"].to_string()])?;
     app.finish()?;
     Ok(())
 }

@@ -30,14 +30,7 @@ impl SystemTray {
                 TrayEvent::Menu(id) if id == "open" => Tray::take_activation_token(),
                 TrayEvent::Menu(id) if id == "quit" => return handle.quit(),
                 TrayEvent::HostChanged(false) => {
-                    return handle.update(|s, _| {
-                        if let Some(tray) = &mut s.tray
-                            && tray.hidden
-                        {
-                            tray.hidden = false;
-                            tray.app.show();
-                        }
-                    });
+                    return handle.update(|s, _| s.restore_from_tray());
                 }
                 _ => return,
             };
@@ -58,6 +51,15 @@ impl SystemTray {
 }
 
 impl State {
+    pub fn restore_from_tray(&mut self) {
+        if let Some(tray) = &mut self.tray
+            && tray.hidden
+        {
+            tray.hidden = false;
+            tray.app.show();
+        }
+    }
+
     pub fn close_request(&mut self, _: &mut Tx) -> CloseResponse {
         if let Some(tray) = &mut self.tray
             && tray.icon.host_shown() == Some(true)

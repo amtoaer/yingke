@@ -186,7 +186,9 @@ fn initial_pip_size(s: &S) -> Option<(f32, f32)> {
 
 pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
     if let Some(window) = &s.pip {
+        tx.focus_window("main");
         window.close();
+        s.restore_from_tray();
         return;
     }
     let (Some(size), Some(parent)) = (initial_pip_size(s), &s.main_window) else {
