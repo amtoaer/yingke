@@ -177,7 +177,7 @@ impl AppSource {
                 .ok_or_else(|| Error::App("App 分页游标已失效，请重新加载第 1 页".into()))?
         };
         let values = vec![
-            ("tab_type", if page == 1 { "26" } else { "18" }.to_string()),
+            ("tab_type", "18".into()),
             ("client_req_type", "2".into()),
             ("client_template", "2".into()),
             ("background_selected_items", String::new()),
@@ -206,23 +206,12 @@ impl AppSource {
         let payload = self.send(signed, Method::GET, 4 * 1024 * 1024).await?;
         let view = &payload["data"]["cell_view"];
         let cell_data = view["cell_data"].as_array().ok_or(Error::Shape)?;
-        let rows: Vec<&Value> = cell_data
-            .iter()
-            .flat_map(|cell| match &cell["video_data"] {
-                Value::Array(items) => items.iter().collect::<Vec<_>>(),
-                Value::Object(_) => vec![&cell["video_data"]],
-                _ => Vec::new(),
-            })
-            .collect();
         let content_types: &[i64] = match category {
             "hot-drama" => &[1, 1004],
             "hot-real-drama" => &[1],
             _ => &[1004],
         };
-        let items = cards(
-            &rows.into_iter().cloned().collect::<Vec<_>>(),
-            content_types,
-        );
+        let items = rank_cards(cell_data, content_types);
         let more = payload["data"]["has_more"] == true || view["has_more"] == true;
         let next_offset = payload["data"]["next_offset"]
             .as_u64()
@@ -754,7 +743,19 @@ fn matches_keyword(needle: &str, video: &Value, title: &str, cell: &Value) -> bo
         || cell.to_string().to_lowercase().contains(needle)
 }
 
-fn cards(rows: &[Value], content_types: &[i64]) -> Vec<Show> {
+fn rank_cards(cells: &[Value], content_types: &[i64]) -> Vec<Show> {
+    let rows = cells
+        .iter()
+        .flat_map(|cell| match &cell["video_data"] {
+            Value::Array(items) => items.as_slice(),
+            video @ Value::Object(_) => std::slice::from_ref(video),
+            _ => &[],
+        })
+        .filter(|video| video["force_insert"] != true);
+    cards(rows, content_types)
+}
+
+fn cards<'a>(rows: impl IntoIterator<Item = &'a Value>, content_types: &[i64]) -> Vec<Show> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for row in rows {
@@ -825,6 +826,36 @@ fn infer_gender(intro: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rank_cards_skip_unranked_inserts_before_deduplication() {
+        let mut cells: Vec<_> = (1..=20)
+            .map(|n| {
+                json!({"video_data": [{
+                    "series_id": n, "title": format!("第{n}名"), "content_type": 1
+                }]})
+            })
+            .collect();
+        cells.insert(
+            9,
+            json!({"video_data": {
+                "series_id": 20, "title": "插入推荐", "content_type": 1,
+                "force_insert": true, "disable_cover_rank_tag": true
+            }}),
+        );
+        cells.insert(
+            4,
+            json!({"video_data": [{
+                "series_id": 21, "title": "榜外推荐", "content_type": 1,
+                "force_insert": true, "disable_cover_rank_tag": true
+            }]}),
+        );
+
+        let items = rank_cards(&cells, &[1]);
+        assert_eq!(items.len(), 20);
+        assert_eq!(items[9].title, "第10名");
+        assert_eq!(items[19].title, "第20名");
+    }
 
     #[test]
     fn search_keeps_nested_matches_in_order_and_uses_the_selected_tabs_cursor() {
