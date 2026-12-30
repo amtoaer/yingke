@@ -50,6 +50,7 @@ pub struct Player {
     pub comment_status: String,
     pub clock: Clock,
     pub worker: Option<Worker>,
+    pub proxy: Option<yingke_hongguo::MediaProxy>,
     pub panel: Option<Panel>,
     pub scrub: Option<f64>,
     pub folded: bool,
@@ -81,6 +82,7 @@ impl Default for Player {
             comment_status: String::new(),
             clock: Clock::default(),
             worker: None,
+            proxy: None,
             panel: None,
             scrub: None,
             folded: false,
@@ -340,7 +342,7 @@ impl State {
             return false;
         }
         match stream {
-            Ok(media) => {
+            Ok(mut media) => {
                 let catalogue = matches!(open.source, Media::Catalogue { .. });
                 if self.options.metrics {
                     let name = if catalogue {
@@ -364,7 +366,29 @@ impl State {
                 if !catalogue {
                     p.comment_status = "官网未提供本集弹幕".into()
                 }
-                open.source = Media::Https(media.url);
+                if let Some(proxy) = media.take_proxy() {
+                    open.source = Media::Loopback(proxy.url().to_string());
+                    p.proxy = Some(proxy);
+                } else if media.bytevc2() {
+                    p.clock.failed = Some("ByteVC2 片源需要转码器支持".into());
+                    p.show();
+                    return true;
+                } else if media.protected() {
+                    match yingke_hongguo::MediaProxy::start(media) {
+                        Ok(proxy) => {
+                            open.source = Media::Loopback(proxy.url().to_string());
+                            p.proxy = Some(proxy);
+                        }
+                        Err(error) => {
+                            p.clock.failed = Some(error.to_string());
+                            p.show();
+                            return true;
+                        }
+                    }
+                } else {
+                    p.proxy = None;
+                    open.source = Media::Https(media.url);
+                }
                 open.pause = p.clock.paused;
                 open.speed = self.lib.settings.speed;
                 open.muted = self.lib.settings.muted;
@@ -457,6 +481,7 @@ impl State {
     }
     pub fn stop_player(&mut self) {
         self.player.pending_start = None;
+        self.player.proxy = None;
         if let Some(request) = self.player.loading_comments.take() {
             request.cancel()
         }

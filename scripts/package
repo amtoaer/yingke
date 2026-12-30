@@ -15,6 +15,7 @@ install -Dm644 -t "$out/scripts" scripts/limit.py
 install -Dm644 -t "$out/packaging" packaging/io.github.amtoaer.Yingke.{svg,desktop}
 cp -r licenses samples docs "$out/"
 cp -r licenses samples docs dist/
+cp -r vendor "$out/"
 cp README.md Cargo.lock "$out/"
 cp scripts/yingke-quiet "$out/yingke-quiet"
 cp scripts/yingke-quiet dist/yingke-quiet
@@ -24,6 +25,9 @@ cp README.md dist/README.md
 # not include the production service, any private state, or a media proxy.
 mkdir -p "$kitdir"/{scripts,tests}
 install -Dm755 -t "$kitdir" dist/yingke dist/yingke-check dist/yingke-quiet
+if [ -x "$out/yingke-bvc2-ffmpeg" ]; then
+    install -Dm755 "$out/yingke-bvc2-ffmpeg" "$kitdir/yingke-bvc2-ffmpeg"
+fi
 install -Dm755 -t "$kitdir/scripts" scripts/quiet scripts/integration
 install -Dm644 -t "$kitdir/scripts" scripts/limit.py
 install -Dm644 -t "$kitdir/tests" tests/contract.py tests/schema.py tests/headless.sh tests/pointer.py tests/business*.sh
@@ -32,7 +36,7 @@ export ZSTD_NBTHREADS=1
 tarargs=(--sort=name --numeric-owner --owner=0 --group=0 --mtime='@0' --exclude='__pycache__' --exclude='*.pyc')
 tar "${tarargs[@]}" -C dist -cf - "$kit" | zstd -q -T1 -3 -f -o "dist/$kit.tar.zst"
 tar "${tarargs[@]}" -C dist -cf - "$linux" | zstd -q -T1 -3 -f -o "dist/$linux.tar.zst"
-tar "${tarargs[@]}" --transform="s|^|$base/|" -cf - README.md docs Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml .gitignore assets crates licenses packaging samples scripts tests | zstd -q -T1 -3 -f -o "dist/$base-source.tar.zst"
+tar "${tarargs[@]}" --transform="s|^|$base/|" -cf - README.md LICENSE docs Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml .gitignore assets crates licenses packaging samples scripts tests vendor | zstd -q -T1 -3 -f -o "dist/$base-source.tar.zst"
 digest=$(sha256sum "dist/$linux.tar.zst"|cut -d' ' -f1)
 sed "s/'SKIP'/'$digest'/" packaging/PKGBUILD >dist/PKGBUILD
 cd dist

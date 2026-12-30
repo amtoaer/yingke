@@ -19,8 +19,31 @@ pub fn executable() -> Result<PathBuf> {
     install(dirs.cache_dir().join("bin"), IMAGE)
 }
 
-#[cfg(any(test, standalone))]
+#[cfg(bvc2_embedded)]
+pub fn bvc2_executable() -> Result<Option<PathBuf>> {
+    use anyhow::Context;
+    const IMAGE: &[u8] = include_bytes!(env!("YINGKE_BVC2_FFMPEG_PATH"));
+    let dirs = directories::ProjectDirs::from("org", "yingke", "yingke")
+        .context("无法确定播放器缓存目录")?;
+    Ok(Some(install_named(
+        dirs.cache_dir().join("bin"),
+        IMAGE,
+        "yingke-bvc2-ffmpeg",
+    )?))
+}
+
+#[cfg(not(bvc2_embedded))]
+pub fn bvc2_executable() -> Result<Option<PathBuf>> {
+    Ok(None)
+}
+
+#[cfg(any(test, standalone, bvc2_embedded))]
 fn install(dir: PathBuf, bytes: &[u8]) -> Result<PathBuf> {
+    install_named(dir, bytes, "yingke-mpv")
+}
+
+#[cfg(any(test, standalone, bvc2_embedded))]
+fn install_named(dir: PathBuf, bytes: &[u8], name: &str) -> Result<PathBuf> {
     use std::{
         fs,
         io::Write,
@@ -36,7 +59,7 @@ fn install(dir: PathBuf, bytes: &[u8]) -> Result<PathBuf> {
         meta.is_dir() && meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o022 == 0,
         "播放组件缓存目录权限不安全"
     );
-    let path = dir.join(concat!("yingke-mpv-", env!("CARGO_PKG_VERSION")));
+    let path = dir.join(format!("{name}-{}", env!("CARGO_PKG_VERSION")));
     if let Ok(info) = path.symlink_metadata()
         && info.is_file()
         && info.len() == bytes.len() as u64

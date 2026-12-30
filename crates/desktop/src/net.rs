@@ -249,6 +249,8 @@ impl Network {
         offline: bool,
         endpoint: Option<String>,
         isolated: bool,
+        app: bool,
+        app_data: PathBuf,
     ) -> Self {
         let dir = if let Some(ref service) = endpoint {
             dir.with_file_name(format!(
@@ -271,7 +273,7 @@ impl Network {
                     return;
                 };
                 rt.block_on(async move {
-                    let provider = connect(endpoint.as_deref(), isolated).ok();
+                    let provider = connect(endpoint.as_deref(), isolated, app, app_data).ok();
                     let slots = Arc::new(Semaphore::new(2));
                     prune(&dir, DISK);
                     let mut n = 0;
@@ -343,6 +345,16 @@ impl Network {
                                         }
                                     } else {
                                         Err(yingke_hongguo::Error::Network)
+                                    };
+                                    let result = match result {
+                                        Ok(stream) if stream.bytevc2() => {
+                                            tokio::select! {
+                                                biased;
+                                                _=token.cancelled()=>return,
+                                                prepared=yingke_hongguo::prepare_bytevc2(stream, token.clone())=>prepared,
+                                            }
+                                        }
+                                        other => other,
                                     };
                                     Update::Stream(id, result)
                                 }

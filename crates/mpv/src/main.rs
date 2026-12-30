@@ -14,6 +14,7 @@ use std::{
 use yingke_core::{
     Media, https_url,
     ipc::{Command, Event, Message, Start, VideoOutput, recv, send},
+    loopback_url,
 };
 
 enum Input {
@@ -158,6 +159,10 @@ impl Player {
             }
             Media::Https(s) => {
                 https_url(s)?;
+                s.as_str()
+            }
+            Media::Loopback(s) => {
+                loopback_url(s)?;
                 s.as_str()
             }
             Media::Official(_) | Media::Catalogue { .. } => bail!("该资源需要使用官方播放器"),

@@ -329,6 +329,11 @@ pub(super) fn stream(
             quality: q,
             expires_at,
             refreshed: false,
+            key: None,
+            codec: crate::Codec::H264,
+            user_agent: "Yingke/0.2 (Linux; video)".into(),
+            plan: None,
+            proxy: None,
         });
         if request == 0 {
             break;

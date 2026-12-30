@@ -1,7 +1,18 @@
 //! Public catalogue, artist and series data. Website availability is not a playback grant.
+#![recursion_limit = "256"]
+mod app;
+mod bvc2;
+pub mod cenc;
+mod media;
 mod play;
+mod proxy;
 mod service;
-pub use play::Stream;
+mod sign;
+pub use app::AppSource;
+pub use bvc2::prepare as prepare_bytevc2;
+pub use bvc2::set_binary_path as set_bvc2_binary;
+pub use play::{Codec, Stream};
+pub use proxy::MediaProxy;
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,6 +50,10 @@ pub enum Error {
     Expired,
     #[error("请求过于频繁，请稍后再试")]
     Busy,
+    #[error("App 接口返回空响应，设备可能暂时受限；请稍后重试")]
+    Empty,
+    #[error("{0}")]
+    App(String),
 }
 type Result<T> = std::result::Result<T, Error>;
 fn net(e: reqwest::Error) -> Error {

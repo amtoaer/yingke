@@ -58,6 +58,8 @@ pub struct Episode {
 pub enum Media {
     File(std::path::PathBuf),
     Https(String),
+    /// Temporary loopback proxy owned by the current playback session.
+    Loopback(String),
     Official(String),
     /// A series-scoped catalogue entry. No ephemeral media URL in the model.
     Catalogue {

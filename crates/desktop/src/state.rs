@@ -75,6 +75,7 @@ pub struct Options {
     pub page: Route,
     pub paused: bool,
     pub api: Option<String>,
+    pub app: bool,
     pub isolated: bool,
     /// One-based remote episode. Zero means resume after fetching a fresh detail page.
     pub watch: Option<usize>,
@@ -99,6 +100,10 @@ impl Options {
                             .and_then(|v| v.into_string().ok())
                             .unwrap_or_default(),
                     );
+                }
+                Some("--app" | "--app-only") => {
+                    o.isolated = arg == "--app-only";
+                    o.app = true;
                 }
                 Some("--stars") => o.page = Route::Stars(People::All, 1),
                 Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
@@ -258,12 +263,19 @@ impl State {
     }
     pub fn setup(&mut self, wake: Waker) {
         self.wake = Some(wake.clone());
+        if let Ok(Some(path)) = crate::worker_path::bvc2_executable() {
+            yingke_hongguo::set_bvc2_binary(path);
+        }
         self.net = Some(Network::start(
             wake,
             self.cache_dir.clone(),
             self.options.offline,
             self.options.api.clone(),
             self.options.isolated,
+            self.options.app,
+            directories::ProjectDirs::from("org", "yingke", "yingke")
+                .map(|dirs| dirs.data_dir().join("app"))
+                .unwrap_or_else(|| self.cache_dir.join("app")),
         ));
         if self.options.file.is_none() {
             self.reload(false)

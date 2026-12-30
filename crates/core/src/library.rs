@@ -76,6 +76,17 @@ pub fn https_url(raw: &str) -> Result<url::Url, ImportError> {
     }
     Ok(u)
 }
+
+pub fn loopback_url(raw: &str) -> Result<url::Url, ImportError> {
+    let u = url::Url::parse(raw).map_err(|_| ImportError::Url)?;
+    let loopback = matches!(u.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+        || matches!(u.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback())
+        || u.host_str() == Some("localhost");
+    if u.scheme() != "http" || !loopback || !u.username().is_empty() || u.password().is_some() {
+        return Err(ImportError::Url);
+    }
+    Ok(u)
+}
 pub fn import(path: &Path) -> Result<Show, ImportError> {
     let p = fs::canonicalize(path)?;
     if (!p.is_dir() && !p.is_file()) || p.to_str().is_none() {

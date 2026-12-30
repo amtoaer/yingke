@@ -1,6 +1,6 @@
 # 映刻 0.2.0 · Linux 本地测试版
 
-Rust、原版 Rune、libmpv 和 SQLite。默认使用红果官网的公开目录。**《家里家外》首集已在映刻内验证播放、拖动和续看。官网只列出前三集，本次只有首集提供可直接播放的公开资源。** 其余正片的授权、红果 App 专用鉴权和移动端在线弹幕仍未接通。
+Rust、原版 Rune、libmpv 和 SQLite。默认使用红果官网的公开目录。**《家里家外》首集已在映刻内验证播放、拖动和续看。官网只列出前三集，本次只有首集提供可直接播放的公开资源。** 本版已加入红果 App 匿名设备来源（`--app` / `--app-only`）和受保护 CENC 视频播放：H.264/HEVC 经本地回环代理边解密边播放，ByteVC2 通过补丁版 FFmpeg sidecar 转码；真实在线接口和正片仍取决于有效网络、设备和内容访问条件。
 
 - 可直接打开[离线报告](docs/REPORT.html)或[Markdown 版](docs/REPORT.md)，了解[各来源的实际覆盖](docs/SOURCES.md)。
 - 接入自己的授权内容请看[接入手册](docs/INTEGRATION.md)和 [OpenAPI 文件](docs/business.openapi.json)。源码和联调包内有本机样片服务与检查工具。
@@ -34,6 +34,15 @@ Rust、原版 Rune、libmpv 和 SQLite。默认使用红果官网的公开目录
 ## 接入业务服务
 
 默认无需配置。已有授权服务时，用 `--api-only ROOT` 只用指定来源，或用 `--api ROOT` 保留官网与服务的组合路由。ROOT 是服务根地址，不带末尾的 `/api`，不要放账号、口令、查询串或临时凭据。这两个选项使用不同的本地资料目录，重启续看时请保持地址和模式一致。
+
+也可以使用 `--app` / `--app-only` 选择红果 App 来源。首次使用会执行匿名设备注册，设备身份与 Cookie 保存在 `$XDG_DATA_HOME/yingke/app/device.json`（权限 0600），不写入目录缓存或观看记录；`--app` 保留官网回退，`--app-only` 只访问 App 来源。ByteVC2 兜底需要单独的补丁版 FFmpeg：
+
+```sh
+bash scripts/build-bytevc2.sh
+# 生成 build/bytevc2/x64/yingke-bvc2-ffmpeg，放到 yingke 同目录或设置 YINGKE_BVC2_FFMPEG
+```
+
+该转码器由 `vendor/bytevc2` 补丁构建，使用 GPLv3 配置，随发行包分发时需同时提供对应源码与许可声明。
 
 联调包解压后可直接运行以下两条命令。源码目录先运行 `./scripts/quiet scripts/release`。第一条执行无图形界面的本地检查，第二条在你的桌面打开静音样片。两条命令都会自动限载，无需连接红果。
 

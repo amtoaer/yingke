@@ -19,6 +19,7 @@ const HELP: &str = "用法  yingke-check ROOT OP [参数]
 fn failure(error: &Error) -> Value {
     let code = match error {
         Error::Busy => "RATE_LIMITED",
+        Error::Empty => "EMPTY_RESPONSE",
         Error::Protected => "PROTECTED",
         Error::Authorization => "AUTH_REQUIRED",
         Error::Expired => "EXPIRED",
@@ -31,6 +32,7 @@ fn failure(error: &Error) -> Value {
         Error::Official => "OFFICIAL_ONLY",
         Error::Limit => "TOO_LARGE",
         Error::Unsupported => "UNSUPPORTED",
+        Error::App(_) => "APP_ERROR",
     };
     json!({"ok":false,"code":code,"message":error.to_string()})
 }

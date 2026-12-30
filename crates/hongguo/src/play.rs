@@ -5,6 +5,14 @@ use reqwest::{Url, header};
 use serde_json::Value;
 
 /// Deliberately has no Serialize or Debug impl. The address lives for one open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Codec {
+    #[default]
+    H264,
+    Hevc,
+    ByteVc2,
+}
+
 pub struct Stream {
     pub url: String,
     pub width: u32,
@@ -13,6 +21,23 @@ pub struct Stream {
     pub expires_at: Option<u64>,
     pub quality: u32,
     pub refreshed: bool,
+    pub key: Option<[u8; 16]>,
+    pub codec: Codec,
+    pub user_agent: String,
+    pub(crate) plan: Option<std::sync::Arc<crate::cenc::CencPlan>>,
+    pub(crate) proxy: Option<crate::MediaProxy>,
+}
+
+impl Stream {
+    pub fn protected(&self) -> bool {
+        self.key.is_some()
+    }
+    pub fn bytevc2(&self) -> bool {
+        self.codec == Codec::ByteVc2
+    }
+    pub fn take_proxy(&mut self) -> Option<crate::MediaProxy> {
+        self.proxy.take()
+    }
 }
 
 fn public_mp4(raw: &str, item: &str) -> Option<Url> {
@@ -110,6 +135,11 @@ fn public_offer(bytes: &[u8], series: &str, number: u32, path: &str) -> Result<S
                 width: count(&offer["width"]).unwrap_or_default(),
                 height: count(&offer["height"]).unwrap_or_default(),
                 seconds: offer["durationSeconds"].as_f64().unwrap_or_default(),
+                key: None,
+                codec: Codec::H264,
+                user_agent: "Yingke/0.2 (Linux; video)".into(),
+                plan: None,
+                proxy: None,
             });
         }
     }

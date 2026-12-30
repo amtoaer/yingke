@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 yingke-core.workspace = true
@@ -16,3 +17,13 @@ serde_path_to_error.workspace = true
 thiserror.workspace = true
 url.workspace = true
 tracing.workspace = true
+sm3.workspace = true
+md-5.workspace = true
+sha2.workspace = true
+aes.workspace = true
+cbc.workspace = true
+ctr.workspace = true
+flate2.workspace = true
+base64.workspace = true
+rand.workspace = true
+zeroize.workspace = true
