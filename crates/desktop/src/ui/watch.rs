@@ -7,7 +7,10 @@ use crate::{
     playback::{Panel, STICKER_SIZE},
     theme,
 };
-use rune::{El, ScrollSpec, SurfaceFit, Tx, col, el, row};
+use rune::{
+    DoubleTapRecognizer, El, RecognizerOutput, ScrollSpec, SurfaceFit, TapRecognizer, Tx, col, el,
+    row,
+};
 use yingke_core::{Show, ipc::VideoOutput};
 
 fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
@@ -161,7 +164,7 @@ fn overlay(mut video: El, s: &S, t: T) -> El {
     }
     video
 }
-pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
+pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) -> El {
     let p = &s.player;
     let c = &p.clock;
     let Some(x) = s.lib.shows.get(&p.id) else {
@@ -186,12 +189,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
         .key("stage")
         .fill(t["player-bg"])
         .clip_rounded(0.)
-        .on_pointer_move_local(|s: &mut S, _, _| s.player.show())
-        .on_background_press(|s: &mut S| {
-            s.player.show();
-            s.toggle_play()
-        })
-        .on_double_press(|_: &mut S, tx: &mut Tx| tx.toggle_full_screen());
+        .on_pointer_move_local(|s: &mut S, _, _| s.player.show());
     if let Some(worker) = &p.worker
         && worker.output == VideoOutput::Embed
     {
@@ -224,6 +222,32 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
     if !detached {
         body = overlay(body, s, t)
     }
+    let gestures = el()
+        .key(format!("stage-input-{}", c.id))
+        .absolute(0., 0.)
+        .size(w, h)
+        .on_background_press(|s: &mut S, tx: &mut Tx| {
+            s.player.show();
+            if tx.press_clicks() == 0 {
+                s.toggle_play();
+            }
+        })
+        .on_gesture_arena(
+            move |arena| {
+                arena.add(TapRecognizer::exclusive());
+                arena.add(
+                    DoubleTapRecognizer::new()
+                        .with_interval(double_click_interval)
+                        .with_multi_tap_slop(4.),
+                );
+            },
+            |s: &mut S, event, tx| match event.output {
+                RecognizerOutput::Tap { .. } => s.toggle_play(),
+                RecognizerOutput::DoubleTap { .. } => tx.toggle_full_screen(),
+                _ => {}
+            },
+        );
+    body = body.child(gestures);
     if c.ended || c.failed.is_some() || !c.loaded || detached {
         let msg = if c.ended {
             "本集已播完"

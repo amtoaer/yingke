@@ -311,22 +311,65 @@ impl Drop for State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn harness(suffix: &str, f: impl FnOnce(&mut State)) {
-        let dir = std::env::temp_dir().join(format!(
-            "yingke-{}-{suffix}-{}",
-            std::process::id(),
-            yingke_store::now()
-        ));
-        let (store, lib) = Store::start(&dir.join("library.db")).unwrap();
+    fn test_state(suffix: &str) -> (tempfile::TempDir, State) {
+        let dir = tempfile::Builder::new().prefix(suffix).tempdir().unwrap();
+        let (store, lib) = Store::start(&dir.path().join("library.db")).unwrap();
         let opts = Options {
             silent: true,
             ..Default::default()
         };
-        let mut s = State::init(opts, store, lib, dir.join("cache"));
+        let s = State::init(opts, store, lib, dir.path().join("cache"));
+        (dir, s)
+    }
+    fn harness(suffix: &str, f: impl FnOnce(&mut State)) {
+        let (_dir, mut s) = test_state(suffix);
         f(&mut s);
         assert!(s.store.flush().unwrap());
-        drop(s);
-        std::fs::remove_dir_all(dir).unwrap()
+    }
+
+    #[test]
+    fn double_click_toggles_full_screen_without_changing_playback() {
+        use rune::{Env, Runtime, el::FullScreenRequest};
+
+        let (_dir, mut s) = test_state("stage-clicks");
+        s.route = Route::Player;
+        s.player.id = "9000001".into();
+        s.player.clock.loaded = true;
+        s.lib.shows.insert(s.player.id.clone(), Show::default());
+        let mut rt = Runtime::new(s, crate::ui::view, (1280., 800.), Env::new(true, 1.));
+        let click = |rt: &mut Runtime<State>| {
+            rt.pointer_down(400., 300.);
+            rt.pointer_up(400., 300.);
+            rt.frame(0.);
+        };
+        rt.frame(0.);
+        for (paused, enter_full_screen) in [(false, true), (true, false)] {
+            click(&mut rt);
+            rt.frame(0.1);
+            assert_eq!(rt.state.player.clock.paused, paused);
+            assert_eq!(rt.take_full_screen_request(), None);
+            click(&mut rt);
+            assert_eq!(
+                rt.take_full_screen_request(),
+                Some(FullScreenRequest::Toggle)
+            );
+            assert_eq!(rt.state.player.clock.paused, paused);
+            rt.set_full_screen(enter_full_screen);
+            rt.frame(1.);
+            assert_eq!(rt.state.player.clock.paused, paused);
+
+            click(&mut rt);
+            rt.frame(1.);
+            assert_eq!(rt.state.player.clock.paused, !paused);
+            assert_eq!(rt.take_full_screen_request(), None);
+        }
+        let (x, y) = rt.find("pause").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+        assert!(rt.state.player.clock.paused);
+        rt.frame(1.);
+        assert!(rt.state.player.clock.paused);
     }
     #[test]
     fn incomplete_detail_is_retried_but_a_full_list_is_reused() {

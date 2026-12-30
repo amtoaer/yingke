@@ -175,7 +175,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let t = theme::choose(s.settings(), cx.system_dark());
     let mut root = el().size(w, h).fill(t["background"]);
     if s.route == R::Player {
-        root = root.child(watch::view(s, t, w, h))
+        root = root.child(watch::view(s, t, w, h, cx.double_click_interval()))
     } else {
         let narrow = w <= 760.;
         let sw = if narrow {
