@@ -4,6 +4,7 @@ mod options;
 use crate::{
     net::{Network, Update},
     playback::Player,
+    tray::SystemTray,
 };
 pub use navigation::Route;
 use options::{Options, Watch};
@@ -20,6 +21,7 @@ use yingke_store::{Library, Store, Write};
 
 pub const EPISODES_PER_BLOCK: usize = 24;
 pub struct State {
+    pub tray: Option<SystemTray>,
     pub options: Options,
     pub store: Store,
     pub lib: Library,
@@ -54,7 +56,7 @@ pub struct State {
     pub full: std::cell::Cell<bool>,
 }
 impl State {
-    pub fn new() -> Self {
+    pub fn new(tray: Option<SystemTray>) -> Self {
         let options = Options::parse();
         let dirs =
             directories::ProjectDirs::from("org", "yingke", "yingke").expect("找不到用户目录");
@@ -64,9 +66,15 @@ impl State {
             eprintln!("映刻启动失败 · {e}");
             std::process::exit(1)
         });
-        Self::init(options, store, lib, cache)
+        Self::init(options, store, lib, cache, tray)
     }
-    fn init(mut options: Options, store: Store, lib: Library, cache_dir: PathBuf) -> Self {
+    fn init(
+        mut options: Options,
+        store: Store,
+        lib: Library,
+        cache_dir: PathBuf,
+        tray: Option<SystemTray>,
+    ) -> Self {
         let route = std::mem::take(&mut options.page);
         let search = TextEdit::new(if let Route::Search(q, _) = &route {
             q.as_str()
@@ -74,6 +82,7 @@ impl State {
             ""
         });
         Self {
+            tray,
             options,
             lib,
             store,
@@ -325,7 +334,7 @@ mod tests {
             silent: true,
             ..Default::default()
         };
-        let s = State::init(opts, store, lib, dir.path().join("cache"));
+        let s = State::init(opts, store, lib, dir.path().join("cache"), None);
         (dir, s)
     }
     fn harness(suffix: &str, f: impl FnOnce(&mut State)) {

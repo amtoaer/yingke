@@ -7,6 +7,76 @@ use super::{
 use anyhow::{Context, Result, ensure};
 use std::{fs, process::Stdio};
 
+fn session_bus(desk: &Desktop) -> Result<Process> {
+    let root = desk.server.dir.path();
+    let config = root.join("bus.conf");
+    fs::write(
+        &config,
+        format!(
+            r#"<busconfig>
+      <type>session</type><listen>unix:path={}/bus</listen><auth>EXTERNAL</auth>
+      <policy context="default"><allow send_destination="*" eavesdrop="true"/>
+      <allow receive_sender="*" eavesdrop="true"/><allow own="*"/></policy>
+    </busconfig>"#,
+            root.display()
+        ),
+    )?;
+    let bus = Process(
+        desk.command("dbus-daemon")
+            .args(["--nofork", "--config-file"])
+            .arg(config)
+            .spawn()?,
+    );
+    for _ in 0..50 {
+        if root.join("bus").exists() {
+            break;
+        }
+        sleep(100);
+    }
+    ensure!(root.join("bus").exists());
+    Ok(bus)
+}
+
+#[test]
+#[ignore = "requires Swaybar and D-Bus"]
+fn close_to_tray() -> Result<()> {
+    let desk = Desktop::new(Fault::None)?;
+    let _bus = session_bus(&desk)?;
+    desk.run("swaymsg", &["-q", "bar traytest status_command -"])?;
+    let mut app = desk.play("1", &["--paused"])?;
+    app.direct(1, 1)?;
+    let worker = app.worker()?;
+    let wait_for_window = |visible| -> Result<()> {
+        for _ in 0..80 {
+            let tree = desk.run("swaymsg", &["-t", "get_tree", "-r"])?;
+            if String::from_utf8_lossy(&tree).contains("io.github.amtoaer.Yingke") == visible {
+                return Ok(());
+            }
+            sleep(100);
+        }
+        anyhow::bail!("expected window visible={visible}")
+    };
+    desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
+    wait_for_window(false)?;
+    assert_eq!(app.worker()?, worker);
+    desk.pointer.click(1268, 789)?;
+    wait_for_window(true)?;
+    desk.key("space")?;
+    app.wait("player tick session=1 ep=1 pos=[1-9].*pause=false .*path=Direct")?;
+    assert_eq!(app.worker()?, worker);
+    desk.run(
+        "wtype",
+        &[
+            "-M", "ctrl", "-s", "80", "-k", "w", "-s", "80", "-m", "ctrl",
+        ],
+    )?;
+    wait_for_window(false)?;
+    desk.run("swaymsg", &["-q", "reload"])?;
+    wait_for_window(true)?;
+    app.close()?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires Fcitx5 Pinyin and D-Bus"]
 fn pinyin() -> Result<()> {
@@ -34,31 +104,7 @@ Layout=
 0=Default
 ",
     )?;
-    let config = root.join("bus.conf");
-    fs::write(
-        &config,
-        format!(
-            r#"<busconfig>
-      <type>session</type><listen>unix:path={}/bus</listen><auth>EXTERNAL</auth>
-      <policy context="default"><allow send_destination="*" eavesdrop="true"/>
-      <allow receive_sender="*" eavesdrop="true"/><allow own="*"/></policy>
-    </busconfig>"#,
-            root.display()
-        ),
-    )?;
-    let _bus = Process(
-        desk.command("dbus-daemon")
-            .args(["--nofork", "--config-file"])
-            .arg(config)
-            .spawn()?,
-    );
-    for _ in 0..50 {
-        if root.join("bus").exists() {
-            break;
-        }
-        sleep(100);
-    }
-    ensure!(root.join("bus").exists());
+    let _bus = session_bus(&desk)?;
     let _ime = Process(
         desk.command("fcitx5")
             .env("HOME", root)

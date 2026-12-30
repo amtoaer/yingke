@@ -3,7 +3,7 @@ use crate::icons::{APPEARANCE, KEYS};
 use rune::{El, col, el, row};
 use yingke_core::{Settings, ipc::Decoder};
 
-pub(super) const HELP: [(&str, &str); 13] = [
+pub(super) const HELP: [(&str, &str); 15] = [
     ("搜索短剧", "Ctrl K"),
     ("设置", "Ctrl ,"),
     ("全屏", "F11 / F"),
@@ -17,6 +17,8 @@ pub(super) const HELP: [(&str, &str); 13] = [
     ("显示或隐藏弹幕", "D"),
     ("播放信息", "I"),
     ("收起面板、退出全屏或返回", "Esc"),
+    ("关闭窗口（有托盘时隐藏）", "Ctrl W"),
+    ("退出映刻", "Ctrl Q"),
 ];
 fn switch(t: T, name: &str, on: bool, toggle: impl Fn(&mut Settings) + 'static, w: f32) -> El {
     let inner = el()

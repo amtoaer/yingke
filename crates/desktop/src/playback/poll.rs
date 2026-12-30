@@ -16,9 +16,10 @@ pub(super) struct FirstFrame {
     imported: bool,
 }
 impl FirstFrame {
-    fn expired(&mut self, now: Instant, loaded: bool, imported: bool) -> bool {
+    fn expired(&mut self, now: Instant, can_present: bool, imported: bool) -> bool {
         self.imported |= imported;
-        if !loaded || self.imported {
+        if !can_present || self.imported {
+            self.loaded_at = None;
             return false;
         }
         now.saturating_duration_since(*self.loaded_at.get_or_insert(now)) >= Duration::from_secs(15)
@@ -71,7 +72,7 @@ fn drain_events(
 }
 
 impl Player {
-    fn poll_worker(&mut self, now: f64, settings: &Settings, tx: &mut Tx) -> Tick {
+    fn poll_worker(&mut self, now: f64, settings: &Settings, in_tray: bool, tx: &mut Tx) -> Tick {
         let Some(worker) = &mut self.worker else {
             return Tick::Active(Changes::default());
         };
@@ -117,7 +118,7 @@ impl Player {
         }
         let timed_out = self.startup.expired(
             Instant::now(),
-            self.clock.loaded,
+            !in_tray,
             worker.screen.last_import_path().is_some(),
         );
         if worker.screen.last_error().is_some() || timed_out {
@@ -125,7 +126,7 @@ impl Player {
             return Tick::Failed;
         }
         // A paused first frame may be the only video event.
-        if !self.startup.imported {
+        if !self.startup.imported && !in_tray {
             tx.wake_after(Duration::from_millis(250));
         }
         Tick::Active(changes)
@@ -152,7 +153,8 @@ impl State {
     pub fn poll_player(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut dirty = self.start_pending(tx);
         let p = &mut self.player;
-        let tick = p.poll_worker(now, &self.lib.settings, tx);
+        let in_tray = self.tray.as_ref().is_some_and(|tray| tray.hidden);
+        let tick = p.poll_worker(now, &self.lib.settings, in_tray, tx);
         if self.options.metrics && p.worker.is_some() {
             p.log_tick(&tick, tx);
         }
@@ -279,6 +281,17 @@ mod tests {
         assert_eq!(clock.failed.as_deref(), Some("播放进程已退出"));
     }
 
+    #[test]
+    fn hidden_window_does_not_time_out_waiting_for_first_frame() {
+        let mut frame = FirstFrame::default();
+        let now = Instant::now();
+        let at = |s| now + Duration::from_secs(s);
+        assert!(!frame.expired(now, true, false));
+        assert!(!frame.expired(at(1), false, false));
+        assert!(!frame.expired(at(30), false, false));
+        assert!(!frame.expired(at(31), true, false));
+        assert!(frame.expired(at(46), true, false));
+    }
     #[test]
     fn startup_budget_begins_when_media_loads() {
         let mut frame = FirstFrame::default();

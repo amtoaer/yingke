@@ -5,16 +5,24 @@ mod playback;
 mod proxy;
 mod state;
 mod theme;
+mod tray;
 mod ui;
 use playback::Panel;
-use rune::{App, AppSpec, ColorScheme, Key, KeyEvent, MediaKey, Tx};
+use rune::{App, AppSpec, CloseResponse, ColorScheme, Key, KeyEvent, MediaKey, Tx};
 use state::{Route, State};
+
+const APP_ID: &str = "io.github.amtoaer.Yingke";
 
 fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     use Key::*;
     let playing = s.route == Route::Player;
     match &event.key {
-        Command('q' | 'w') => tx.close_window(),
+        Command('q') => tx.quit(),
+        Command('w') => {
+            if s.close_request(tx) == CloseResponse::Close {
+                tx.close_window()
+            }
+        }
         Command('k') => {
             if playing {
                 s.previous();
@@ -98,12 +106,14 @@ fn main() {
         setup: Some(State::setup),
         poll: Some(State::tick),
         on_key: Some(on_key),
-        ..AppSpec::new("映刻", (1240., 796.), State::new, ui::view)
+        ..AppSpec::without_init("映刻", (1240., 796.), ui::view)
     };
-    App::new(spec)
-        .app_id("io.github.amtoaer.Yingke")
+    let app = App::new(spec).app_id(APP_ID);
+    let handle = app.handle();
+    app.init_send(move || tray::SystemTray::new(handle), State::new)
         .color_scheme(ColorScheme::System)
         .media_keys()
+        .on_close_request(State::close_request)
         .on_close(State::shutdown)
         .on_quit(State::shutdown)
         .run()
