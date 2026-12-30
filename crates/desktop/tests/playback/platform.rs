@@ -5,6 +5,7 @@ use super::{
     sleep,
 };
 use anyhow::{Context, Result, ensure};
+use mpris_server::zbus::blocking::{Proxy, connection, proxy::Builder};
 use std::{fs, process::Stdio, time::Instant};
 
 fn session_bus(desk: &Desktop) -> Result<Process> {
@@ -37,6 +38,88 @@ fn session_bus(desk: &Desktop) -> Result<Process> {
     Ok(bus)
 }
 
+fn media_proxies(desk: &Desktop) -> Result<(Proxy<'static>, Proxy<'static>)> {
+    let address = format!("unix:path={}/bus", desk.server.dir.path().display());
+    let conn = connection::Builder::address(address.as_str())?.build()?;
+    let proxy = |interface| {
+        Builder::<Proxy>::new(&conn)
+            .destination("org.mpris.MediaPlayer2.yingke")?
+            .path("/org/mpris/MediaPlayer2")?
+            .interface(interface)?
+            .uncached_properties(&["Position"])
+            .build()
+    };
+    Ok((
+        proxy("org.mpris.MediaPlayer2")?,
+        proxy("org.mpris.MediaPlayer2.Player")?,
+    ))
+}
+
+#[test]
+#[ignore = "requires headless Sway and D-Bus"]
+fn mpris() -> Result<()> {
+    use mpris_server::zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    use std::collections::HashMap;
+
+    let desk = Desktop::new(Fault::None)?;
+    let _bus = session_bus(&desk)?;
+    let mut app = desk.play("1", &["--paused"])?;
+    app.direct(1, 1)?;
+    let (root, player) = media_proxies(&desk)?;
+    assert_eq!(
+        root.get_property::<String>("DesktopEntry")?,
+        "io.github.amtoaer.Yingke"
+    );
+    let metadata = || player.get_property::<HashMap<String, OwnedValue>>("Metadata");
+    let first = metadata()?;
+    let track = OwnedObjectPath::try_from(first["mpris:trackid"].try_clone()?)?;
+    assert!(<&str>::try_from(&first["xesam:title"])?.contains("暮色列车"));
+    assert!(i64::try_from(&first["mpris:length"])? > 20_000_000);
+    assert!(!first.contains_key("xesam:url"));
+    assert!(!player.get_property::<bool>("CanGoPrevious")?);
+    assert!(player.get_property::<bool>("CanGoNext")?);
+    assert_eq!(player.get_property::<String>("PlaybackStatus")?, "Paused");
+    root.set_property("Fullscreen", true)?;
+    player.set_property("Volume", 0.25)?;
+    player.set_property("Rate", 1.5)?;
+    player.call_method("SetPosition", &(&track, 6_000_000i64))?;
+    app.wait(r"player tick session=1 ep=1 pos=6\..*pause=true")?;
+    assert!(root.get_property::<bool>("Fullscreen")?);
+    root.set_property("Fullscreen", false)?;
+    assert_eq!(player.get_property::<f64>("Volume")?, 0.25);
+    assert_eq!(player.get_property::<f64>("Rate")?, 1.5);
+    player.call_method("Seek", &(-2_000_000i64,))?;
+    app.wait(r"player tick session=1 ep=1 pos=4\..*pause=true")?;
+    assert!(!root.get_property::<bool>("Fullscreen")?);
+    player.call_method("Next", &())?;
+    app.direct(2, 2)?;
+    assert_ne!(metadata()?["mpris:trackid"], first["mpris:trackid"]);
+    player.call_method("SetPosition", &(&track, 15_000_000i64))?;
+    player.call_method("Play", &())?;
+    app.wait(r"player tick session=2 ep=2 pos=[1-5]\..*pause=false")?;
+    assert_eq!(player.get_property::<String>("PlaybackStatus")?, "Playing");
+    assert!(player.get_property::<i64>("Position")? > 0);
+    player.call_method("PlayPause", &())?;
+    app.wait(r"player tick session=2 ep=2 pos=[1-9]\..*pause=true")?;
+    assert_eq!(player.get_property::<String>("PlaybackStatus")?, "Paused");
+    player.call_method("Previous", &())?;
+    assert!(app.direct(3, 1)?.contains("pause=true"));
+    assert_eq!(metadata()?["mpris:trackid"], first["mpris:trackid"]);
+    player.call_method("Stop", &())?;
+    for _ in 0..50 {
+        if player.get_property::<String>("PlaybackStatus")? == "Stopped" {
+            break;
+        }
+        sleep(50);
+    }
+    assert_eq!(player.get_property::<String>("PlaybackStatus")?, "Stopped");
+    assert!(metadata()?.is_empty());
+    assert!(!player.get_property::<bool>("CanPlay")?);
+    root.call_method("Quit", &())?;
+    app.finish()?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires Swaybar and D-Bus"]
 fn close_to_tray() -> Result<()> {
@@ -61,6 +144,13 @@ fn close_to_tray() -> Result<()> {
     desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
     wait_for_windows(false, false)?;
     assert_eq!(app.worker()?, worker);
+    let (root, player) = media_proxies(&desk)?;
+    player.call_method("Seek", &(5_000_000i64,))?;
+    app.wait(r"player tick session=1 ep=1 pos=5\..*pause=true")?;
+    root.call_method("Raise", &())?;
+    wait_for_windows(true, false)?;
+    desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
+    wait_for_windows(false, false)?;
     desk.pointer.click(1268, 789)?;
     wait_for_windows(true, false)?;
     desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
@@ -75,7 +165,8 @@ fn close_to_tray() -> Result<()> {
     desk.pointer.click(428, 282)?;
     wait_for_windows(true, false)?;
     desk.key("space")?;
-    app.wait("player tick session=1 ep=1 pos=[1-9].*pause=false .*path=Direct")?;
+    app.wait("player tick session=1 ep=1 pos=[6-9].*pause=false .*path=Direct")?;
+    assert_eq!(player.get_property::<String>("PlaybackStatus")?, "Playing");
     assert_eq!(app.worker()?, worker);
     desk.run(
         "wtype",

@@ -290,6 +290,12 @@ impl State {
             return;
         }
         self.player.send(Command::Seek(t));
+        if let Some(mpris) = &self.mpris
+            && self.player.clock.loaded
+            && self.player.worker.is_some()
+        {
+            mpris.seeked(t);
+        }
         self.player.danmaku.seek();
         self.player.show();
     }

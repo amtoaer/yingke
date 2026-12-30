@@ -155,6 +155,12 @@ impl Player {
 
 impl State {
     pub fn poll_player(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let dirty = self.update_player(now, tx);
+        self.sync_mpris();
+        dirty
+    }
+
+    fn update_player(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut dirty = self.start_pending(tx);
         let p = &mut self.player;
         let in_tray = self.pip.is_none() && self.tray.as_ref().is_some_and(|tray| tray.hidden);

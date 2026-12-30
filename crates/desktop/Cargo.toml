@@ -14,6 +14,7 @@ yingke-core.workspace = true
 yingke-store.workspace = true
 yingke-hongguo.workspace = true
 rune.workspace = true
+mpris-server.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 flume.workspace = true

@@ -253,7 +253,12 @@ pub struct Network {
     pub images: LruCache<String, Image>,
 }
 impl Network {
-    pub fn start(wake: Waker, dir: PathBuf, app_data: PathBuf) -> Self {
+    pub fn start(
+        wake: Waker,
+        mpris: crate::mpris::Service,
+        dir: PathBuf,
+        app_data: PathBuf,
+    ) -> Self {
         let (tx, requests) = flume::unbounded();
         let (results, rx) = flume::unbounded();
         let cache = ImageCache::new(wake.clone());
@@ -274,7 +279,7 @@ impl Network {
                         results,
                         wake,
                     };
-                    worker.run(requests).await;
+                    tokio::join!(worker.run(requests), mpris.run());
                 });
                 rt.shutdown_timeout(Duration::from_millis(250));
             });

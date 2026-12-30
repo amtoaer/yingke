@@ -2,6 +2,7 @@ mod navigation;
 mod options;
 
 use crate::{
+    mpris::Mpris,
     net::{Network, Update},
     playback::Player,
     tray::SystemTray,
@@ -25,6 +26,7 @@ use yingke_store::{Library, Store, Write};
 pub const EPISODES_PER_BLOCK: usize = 24;
 pub struct State {
     pub tray: Option<SystemTray>,
+    pub mpris: Option<Mpris>,
     pub options: Options,
     pub store: Store,
     pub lib: Library,
@@ -97,6 +99,7 @@ impl State {
         });
         Self {
             tray,
+            mpris: None,
             options,
             lib,
             store,
@@ -148,8 +151,11 @@ impl State {
     }
     pub fn setup(&mut self, wake: Waker) {
         self.wake = Some(wake.clone());
+        let (mpris, service) = Mpris::channel(wake.clone());
+        self.mpris = Some(mpris);
         self.net = Some(Network::start(
             wake,
+            service,
             self.cache_dir.clone(),
             directories::ProjectDirs::from("org", "yingke", "yingke")
                 .map(|dirs| dirs.data_dir().join("app"))
@@ -330,6 +336,7 @@ impl State {
     }
     pub fn tick(&mut self, now: f64, tx: &mut Tx) -> bool {
         let mut redraw = self.receive();
+        redraw |= self.receive_mpris(tx);
         if let Some(e) = self.store.error() {
             self.notify(e.to_string());
             redraw = true
@@ -344,6 +351,8 @@ impl State {
         }
         if self.route == Route::Player {
             redraw |= self.poll_player(now, tx)
+        } else {
+            self.sync_mpris();
         }
         let playing = self.route == Route::Player && self.player.playing();
         if let Some(window) = &self.pip {

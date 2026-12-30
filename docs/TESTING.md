@@ -25,7 +25,7 @@ cargo xtask test
 | `cargo xtask test worker` | 无需桌面。通过项目的 IPC 协议验证加载、音频时钟、暂停、定位、倍速、手动卸载、自然结束、旧会话指令与进程退出 |
 | `cargo xtask test core` | 默认套件，包含 worker。用《暮色列车》验证预取与跨集复用、续看、暂停切画质、过期重取、关闭连播、小窗边缘拖拽和换集时保留窗口尺寸、进度与播放控制、弹幕恢复、播放快捷键、弹幕与鼠标移动、受限片源和播放进程异常退出 |
 | `cargo xtask test ui` | 验证搜索长列表滚动续载与去重、分类短列表自动补齐、选集与剧星。检查浏览时不预取媒体，79 集剧目能切到最后一组并选中第 79 集 |
-| `cargo xtask test platform` | 隔离 D-Bus 下的托盘隐藏与恢复、重复启动唤起原窗口、Fcitx5 拼音输入，以及嵌套 niri 下将小窗移到新工作区后的画面连续性、四角拖拽与退出。需安装 swaybar、Fcitx5 和拼音插件、niri |
+| `cargo xtask test platform` | 在隔离的 D-Bus 上验证 MPRIS 分集信息、定位、切集和播放控制，以及托盘隐藏与恢复、重复启动唤起原窗口。另测 Fcitx5 拼音输入，以及嵌套 niri 下将小窗移到新工作区后的画面连续性、四角拖拽与退出。需安装 swaybar、Fcitx5 和拼音插件、niri |
 
 可以组合运行，例如 `cargo xtask test core ui`。日常的 Cargo 测试不会启动桌面套件。导航、选集和续看参数仅在启用 `test-fixture` 的客户端中可用，可运行 `target/fixture/release/yingke --help` 查看。
 

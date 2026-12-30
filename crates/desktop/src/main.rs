@@ -1,5 +1,6 @@
 mod bridge;
 mod icons;
+mod mpris;
 mod net;
 mod playback;
 mod proxy;

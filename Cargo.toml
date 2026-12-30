@@ -26,6 +26,7 @@ tracing = "0.1.44"
 tokio = { version = "1", features = ["rt", "sync", "net", "macros", "time", "io-util", "process"] }
 wl-proxy = { version = "=0.1.4", features = ["protocol-drm", "protocol-linux_dmabuf_v1", "protocol-xdg_shell", "protocol-viewporter", "protocol-fractional_scale_v1"] }
 libmpv2-sys = { version = "4.0.1", default-features = false }
+mpris-server = { version = "0.10.0", default-features = false, features = ["tokio"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream", "gzip", "brotli"] }
 serde = { version = "1", features = ["derive"] }
