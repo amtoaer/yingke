@@ -8,12 +8,11 @@ use crate::{
     theme::{self, MEDIA},
 };
 use rune::{
-    Cursor, Cx, DoubleTapRecognizer, El, Phase, RecognizerOutput, ScrollSpec, SharedWindowSpec,
+    Cx, DoubleTapRecognizer, El, RecognizerOutput, ResizeEdges, ScrollSpec, SharedWindowSpec,
     SurfaceFit, TapRecognizer, Tx, WindowOptions, col, el, row,
 };
 use yingke_core::Show;
 
-const MIN_PIP_EDGE: f32 = 160.;
 const SPEEDS: [f64; 8] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 3.];
 
 fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
@@ -168,11 +167,11 @@ fn overlay(mut video: El, s: &S) -> El {
     video
 }
 
-fn pip_size((w, h): (u32, u32), long_edge: f32) -> Option<(f32, f32)> {
+fn pip_size((w, h): (u32, u32)) -> Option<(f32, f32)> {
     if w == 0 || h == 0 {
         return None;
     }
-    let scale = long_edge / w.max(h) as f32;
+    let scale = 480. / w.max(h) as f32;
     Some((
         (w as f32 * scale).round().max(1.),
         (h as f32 * scale).round().max(1.),
@@ -181,7 +180,7 @@ fn pip_size((w, h): (u32, u32), long_edge: f32) -> Option<(f32, f32)> {
 
 fn initial_pip_size(s: &S) -> Option<(f32, f32)> {
     s.player.embedded()?;
-    pip_size(s.player.clock.size, 480.)
+    pip_size(s.player.clock.size)
 }
 
 pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
@@ -203,12 +202,11 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
     let spec = SharedWindowSpec::new(crate::PIP_WINDOW, "映刻 · 小窗播放", size, pip_view)
         .options(
             WindowOptions::default()
-                .borderless(true)
+                .resize_edges(ResizeEdges::Always)
                 .always_on_top(true)
                 .transient_for(parent.clone()),
         )
-        .min_size((0., 0.))
-        .aspect_ratio(size)
+        .min_size((90., 90.))
         .poll(|s, now, tx| s.pip.is_some() && s.poll_player(now, tx))
         .on_key(crate::on_key)
         .on_open_failed(|s, _, _| s.notify("无法打开小窗"))
@@ -242,50 +240,6 @@ fn pip_view(s: &S, cx: &mut Cx<S>) -> El {
         let can_minimize = cx.window_actions().minimize != Some(false);
         body = body.child(controls::pip(s, t, w, h, can_minimize));
     }
-    let bands = |length: f32| {
-        let edge = 8.0_f32.min(length / 3.);
-        [
-            (0., edge, -1),
-            (edge, length - 2. * edge, 0),
-            (length - edge, edge, 1),
-        ]
-    };
-    for (x, width, sx) in bands(w) {
-        for (y, height, sy) in bands(h) {
-            let cursor = match (sx, sy) {
-                (0, 0) => continue,
-                (0, _) => Cursor::ResizeNs,
-                (_, 0) => Cursor::ResizeEw,
-                _ if sx == sy => Cursor::ResizeNwse,
-                _ => Cursor::ResizeNesw,
-            };
-            let grip = el()
-                .absolute(x, y)
-                .size(width, height)
-                .cursor(cursor)
-                .on_drag(move |s: &mut S, d, tx| {
-                    if d.phase == Phase::Down {
-                        d.data = w.max(h);
-                        return;
-                    }
-                    let (vw, vh) = s.player.clock.size;
-                    if vw == 0 || vh == 0 {
-                        return;
-                    }
-                    let length = if d.cancelled() {
-                        d.data
-                    } else {
-                        let (vx, vy) = (sx as f32 * vw as f32, sy as f32 * vh as f32);
-                        let delta = (d.dx * vx + d.dy * vy) / (vx * vx + vy * vy);
-                        (d.data + delta * vw.max(vh) as f32).max(MIN_PIP_EDGE)
-                    };
-                    if let Some(size) = pip_size((vw, vh), length) {
-                        tx.resize_window_instant(size);
-                    }
-                });
-            body = body.child(grip);
-        }
-    }
     body
 }
 
@@ -305,7 +259,7 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
         .size(w, h)
         .key(format!("surface-{}", worker.screen.id().get()))
         .native_surface(&worker.screen, fit);
-    let mut layout = el()
+    let layout = el()
         .absolute(0., 0.)
         .size(w, h)
         .key(format!("video-layout-{}-{vw}-{vh}", p.clock.id))
@@ -323,17 +277,6 @@ fn video(body: El, s: &S, w: f32, h: f32, pip: bool) -> El {
             };
             s.resize_video(x, y, scale);
         });
-    if pip {
-        layout = layout.on_mount_any(move |tx| {
-            if let Some(size) = pip_size((vw, vh), w.max(h)) {
-                tx.set_window_size_limits(pip_size((vw, vh), MIN_PIP_EDGE), None);
-                tx.set_window_aspect_ratio(Some(size));
-                if size != (w.round(), h.round()) {
-                    tx.resize_window_instant(size);
-                }
-            }
-        });
-    }
     body.child(display).child(layout)
 }
 
@@ -486,10 +429,10 @@ mod tests {
     use super::pip_size;
 
     #[test]
-    fn pip_fits_the_long_edge_to_the_current_video() {
-        assert_eq!(pip_size((0, 0), 480.), None);
-        assert_eq!(pip_size((1280, 720), 480.), Some((480., 270.)));
-        assert_eq!(pip_size((1080, 1920), 640.), Some((360., 640.)));
-        assert_eq!(pip_size((720, 720), 320.), Some((320., 320.)));
+    fn pip_opens_at_the_video_aspect_ratio() {
+        assert_eq!(pip_size((0, 0)), None);
+        assert_eq!(pip_size((1280, 720)), Some((480., 270.)));
+        assert_eq!(pip_size((1080, 1920)), Some((270., 480.)));
+        assert_eq!(pip_size((720, 720)), Some((480., 480.)));
     }
 }

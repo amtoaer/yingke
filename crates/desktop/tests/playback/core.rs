@@ -253,7 +253,7 @@ fn picture_in_picture() -> Result<()> {
             match (pip(&tree), size) {
                 (Some(window), Some((w, h))) => {
                     assert_eq!(window["type"], "floating_con");
-                    if window["rect"]["width"] == w && window["rect"]["height"] == h {
+                    if window["window_rect"]["width"] == w && window["window_rect"]["height"] == h {
                         return Ok(());
                     }
                 }
@@ -262,7 +262,8 @@ fn picture_in_picture() -> Result<()> {
             }
             ensure!(
                 start.elapsed().as_secs() < 5,
-                "waiting for small window {size:?}"
+                "waiting for small window {size:?}, found {:?}",
+                pip(&tree).map(|window| &window["window_rect"])
             );
             sleep(80);
         }
@@ -271,7 +272,7 @@ fn picture_in_picture() -> Result<()> {
     desk.pointer.click(788, 30)?;
     let initial = Some((480, 270));
     wait_for_pip(initial)?;
-    desk.run("swaymsg", &["-q", "resize set height 340 px"])?;
+    desk.run("swaymsg", &["-q", "resize grow height 70 px"])?;
     wait_for_pip(Some((480, 340)))?;
     desk.pointer.motion(600, 400)?;
     desk.run("swaymsg", &["-q", "seat seat0 cursor press button3"])?;
@@ -279,21 +280,23 @@ fn picture_in_picture() -> Result<()> {
     wait_for_pip(None)?;
     desk.key("w")?;
     wait_for_pip(initial)?;
-    let enlarged = Some((640, 360));
+    let enlarged = Some((640, 340));
     desk.pointer.drag(876, 1036, 400)?;
+    wait_for_pip(Some((640, 270)))?;
+    desk.pointer.drag_to((650, 531), (650, 601))?;
     wait_for_pip(enlarged)?;
-    desk.pointer.drag_to((650, 621), (650, 531))?;
+    desk.pointer.drag_to((1036, 601), (876, 531))?;
     wait_for_pip(initial)?;
-    desk.pointer.drag_to((876, 531), (1036, 621))?;
+    desk.pointer.drag_to((876, 531), (1036, 601))?;
     wait_for_pip(enlarged)?;
-    desk.pointer.drag(510, 915, 565)?;
+    desk.pointer.drag(510, 915, 545)?;
     app.wait(r"session=1 ep=1 pos=19\..*pause=true .*path=Direct")?;
     desk.key("d")?;
-    desk.pointer.click(720, 597)?;
+    desk.pointer.click(720, 577)?;
     app.wait("player eof session=1 ep=1 ")?;
     app.wait(r"session=2 ep=2 pos=[4-8]\..*path=Direct")?;
     wait_for_pip(enlarged)?;
-    let frame = || desk.run("grim", &["-t", "ppm", "-g", "400,265 640x360", "-"]);
+    let frame = || desk.run("grim", &["-t", "ppm", "-g", "400,265 640x340", "-"]);
     let first = frame()?;
     sleep(350);
     ensure!(first != frame()?, "small window stopped presenting frames");

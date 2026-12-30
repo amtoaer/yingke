@@ -168,7 +168,10 @@ fn nested_niri() -> Result<()> {
     let config = root.join("config.kdl");
     fs::write(
         &config,
-        "animations { off; }\nlayout { gaps 0; default-column-width { proportion 1.0; }; focus-ring { off; }; }\n",
+        "prefer-no-csd\n\
+         animations { off; }\n\
+         layout { gaps 0; default-column-width { proportion 1.0; }; focus-ring { off; }; }\n\
+         window-rule { tiled-state true; geometry-corner-radius 12; clip-to-geometry true; }\n",
     )?;
     let _nested = Process(
         desk.command("niri")
@@ -220,7 +223,7 @@ fn nested_niri() -> Result<()> {
     };
     let main = focused("映刻")?;
     assert_eq!(main["app_id"], "io.github.amtoaer.Yingke");
-    desk.pointer.click(788, 66)?;
+    desk.pointer.click(788, 30)?;
     focused("映刻 · 小窗播放")?;
     let frame = || desk.run("grim", &["-t", "ppm", "-g", "440,320 400x160", "-"]);
     let first = frame()?;
@@ -244,6 +247,16 @@ fn nested_niri() -> Result<()> {
     }
     let pip = focused("映刻 · 小窗播放")?;
     assert_ne!(pip["workspace_id"], main["workspace_id"]);
+    for (from, to, size) in [
+        ((871, 532), (951, 562), [560, 300]),
+        ((409, 268), (369, 248), [600, 320]),
+        ((951, 248), (871, 268), [520, 300]),
+        ((369, 562), (409, 532), [480, 270]),
+    ] {
+        desk.pointer.drag_to(from, to)?;
+        let resized = focused("映刻 · 小窗播放")?;
+        assert_eq!(resized["layout"]["window_size"], serde_json::json!(size));
+    }
     desk.pointer.click(428, 293)?;
     let restored = focused("映刻")?;
     assert_eq!(restored["id"], main["id"]);
