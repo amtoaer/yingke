@@ -61,7 +61,7 @@
 - Begin with a focused check such as `cargo test --locked -p yingke-core never_resume_wrong_episode`. Establish a baseline before moving code, check each move, and keep behavior changes separate.
 - Use `cargo check --locked -p <package> --all-targets` or `cargo test --locked -p <package>` for local changes. Check downstream callers after contract changes. Use `cargo test --locked --workspace` for shared or broad changes.
 - For Rust edits, run `cargo clippy --locked -p <package> --all-targets` and `cargo fmt --all -- --check` as appropriate. Review the patch and run `git diff --check`.
-- Follow [the test guide](docs/TESTING.md) for the relevant integration suite. Verify which binary the suite actually launches. Normal builds need a sibling `yingke-mpv`. Single-file builds embed the worker from the same build.
+- Follow [the test guide](docs/TESTING.md) for the relevant integration suite. Verify which binary the suite actually launches. Keep `yingke` and `yingke-mpv` from the same build in one directory. The ByteVC2 transcoder is optional.
 - Verify rendering, decoding, and audio timing with the running player. Record the source, episode, decoder, and presentation path when making playback claims.
 
 ## Git

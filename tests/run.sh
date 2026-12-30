@@ -13,8 +13,8 @@ run_case(){
 fixture=target/fixture/release/yingke
 run_fixture(){
     if [[ -z ${fixture_built:-} ]]; then
-        YINGKE_BUNDLE_WORKER="$PWD/dist/yingke-0.2.0-linux-x86_64/yingke-mpv" \
-            cargo build --locked --release --target-dir target/fixture -p yingke-desktop --features test-fixture
+        cargo build --locked --release --target-dir target/fixture \
+            -p yingke-desktop -p yingke-mpv --bins --features yingke-desktop/test-fixture
         fixture_built=1
     fi
     python3 -B tests/contract.py "$fixture" "$@"
@@ -53,7 +53,6 @@ for suite in "$@"; do
             ;;
         worker)
             worker="$(dirname "$bin")/yingke-mpv"
-            if [[ "$bin" == dist/yingke ]]; then worker=dist/yingke-0.2.0-linux-x86_64/yingke-mpv; fi
             python3 -B tests/contract.py "$worker" worker
             ;;
         https)

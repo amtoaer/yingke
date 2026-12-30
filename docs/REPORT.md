@@ -86,8 +86,9 @@
 
 | 当前文件 | 用途 |
 | --- | --- |
-| `yingke` | 单文件版，内含播放进程。直接运行不会自动施加 CPU 配额 |
-| `yingke-0.2.0-linux-x86_64.tar.zst` | 普通 Linux 包，主程序和播放进程分开，包含文档 |
+| `yingke`、`yingke-mpv` | 同目录下的主程序和播放进程，由同一次 Cargo 构建生成 |
+| `yingke-0.2.0-linux-x86_64.tar.zst` | Linux 标准包，含两个可执行文件、桌面入口、文档和许可声明 |
+| `bytevc2/` | 可选的 `yingke-bvc2-ffmpeg` 转码组件包、对应源码包和独立校验文件 |
 | `yingke-0.2.0-source.tar.zst` | Rust 工作区、锁文件、主题、样片、测试、文档和打包脚本。首次构建需取齐依赖 |
 | `yingke-0.2.0-1-x86_64.pkg.tar.zst` | 本机生成的未签名 Arch 包，未安装到系统 |
 | `VERIFIED.md` | 解包后的程序、播放进程和归档校验结果。仅在完整交付目录提供 |

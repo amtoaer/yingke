@@ -235,9 +235,6 @@ impl State {
     }
     pub fn setup(&mut self, wake: Waker) {
         self.wake = Some(wake.clone());
-        if let Ok(Some(path)) = crate::worker_path::bvc2_executable() {
-            yingke_hongguo::set_bvc2_binary(path);
-        }
         self.net = Some(Network::start(
             wake,
             self.cache_dir.clone(),

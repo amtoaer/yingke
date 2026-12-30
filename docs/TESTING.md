@@ -18,7 +18,7 @@ tests/run.sh worker
 
 ## 红果实测和样片回归
 
-`public` 和 `web` 使用 `dist/yingke` 连接红果。需要模拟数据的图形测试通过 `tests/run.sh` 单独构建 `target/fixture/release/yingke`，启用 `test-fixture` 并嵌入同次发行构建的 `yingke-mpv`。测试程序只连接 `tests/contract.py` 在 127.0.0.1 上启动的临时 HTTPS 服务。正式版没有测试入口。模拟目录、视频与弹幕仅用于回归，不能据此判断真实红果的可用范围。
+`public` 和 `web` 使用 `dist/yingke` 连接红果。需要模拟数据的图形测试通过 `tests/run.sh` 在 `target/fixture/release/` 单独构建启用 `test-fixture` 的客户端和配套播放进程。两种构建都从主程序所在目录启动 `yingke-mpv`。测试程序只连接 `tests/contract.py` 在 127.0.0.1 上启动的临时 HTTPS 服务。正式版没有测试入口。模拟目录、视频与弹幕仅用于回归，不能据此判断真实红果的可用范围。
 
 ```sh
 export RESULTS="$PWD/target/accept-$(date +%s)"
@@ -35,7 +35,7 @@ python3 -B tests/handoff.py "$RESULTS" "$RESULTS/sanitized"
 - `business` 运行测试版桌面客户端、SQLite、libmpv 和受控 HTTPS 服务。先第 4 集过期重取、弹幕、定位和重启，再第 1 集连播、拒绝响应、关键词搜索、点击选集、剧星及分类翻页。断言浏览时未预取正片、第 2 集的取流请求在第 1 集播完前发出且仅发一次、受限集未读取媒体、数据库没有临时地址或在线弹幕。最后用一份79 集模拟目录，切换到「73–79」组并点击第 79 集，确认单次加载和集号映射。末集只测试选择，不提供视频。
 - `preferences` 在另一份资料中调整优先清晰度，检查画面重新加载后仍保留暂停和进度。再关掉自动连播，检查第 1 集播完后没有请求第 2 集。
 - `public` 需要公网。在首页输入《家里家外》的剧 ID，打开详情，点击播放，拖动并重启续看。另测不存在的第 80 集，再跳至首集片尾，记录第 2 集播放或受限的实际结果。
-- `handoff.py` 需要 Python 3.11 及以上。检查日志和浏览器调用记录，收集指定场景、截图与匿名指标，分别记录正式程序和测试程序的 SHA-256。只处理上述隔离测试的输出。不要把日常配置、缓存或完整请求日志打包。
+- `handoff.py` 需要 Python 3.11 及以上。检查日志和浏览器调用记录，收集指定场景、截图与匿名指标，分别记录正式版和测试版中主程序与播放进程的 SHA-256。只处理上述隔离测试的输出。不要把日常配置、缓存或完整请求日志打包。
 
 ## 隔离桌面
 
@@ -58,7 +58,7 @@ tests/run.sh nh nv
 | 套件 | 检查内容 |
 | --- | --- |
 | smoke | 从 HTTPS 样片服务播放，检查按键、首集自然结束后自动进入第 2 集和播放进程复用，再次启动后核对 SQLite 进度和首个 Direct 画面时间 |
-| https | 单独检查 HTTPS 连播与续看，重启后播放地址查询参数变化，验证临时地址未写入数据库 |
+| https | 检查启动的播放进程是否来自主程序所在目录，验证跨集复用、重启续看和临时地址未写入数据库 |
 | denied | 样片服务允许媒体头检查，实际播放时返回 HTTP 429。验证未自动重试、未启动独立窗口、没有写入观看进度 |
 | drag | 在暂停状态下用虚拟指针拖动进度条，核对落库时间 |
 | motion | 开启弹幕并在画面上连续移动鼠标。采样《暮色列车》中央亮度，检查弹幕离屏时画面是否闪暗 |
@@ -91,7 +91,9 @@ tests/package.sh
 (cd dist && sha256sum --check SHA256SUMS)
 ```
 
-`tests/package.sh` 检查 Linux、源码和 Arch 三个归档，解压比较文件，核对桌面入口和命令行参数，确认发行程序不包含测试入口。它用临时 HTTPS 服务分别测试 Linux 与 Arch 包内的播放进程。`tests/audit.py` 检查资料库、密钥文件、缓存、私有路径和额外视频，核对源码、历史报告和截图，最后生成 `dist/VERIFIED.md` 并更新 `SHA256SUMS`。
+`tests/package.sh` 检查 Linux、源码和 Arch 三个归档，确认两个运行包都只包含 `yingke` 和 `yingke-mpv` 两个可执行文件，逐字节比对后核对桌面入口和命令行参数，确认发行程序不包含测试入口。它用临时 HTTPS 服务分别测试 Linux 与 Arch 包内的播放进程。`tests/audit.py` 检查资料库、密钥文件、缓存、私有路径和额外视频，核对源码、历史报告和截图，最后生成 `dist/VERIFIED.md` 并更新 `SHA256SUMS`。
+
+可选的 ByteVC2 组件通过 `scripts/build-bytevc2.sh` 独立构建。若已有 `dist/bytevc2/`，`tests/package.sh` 还会校验组件和源码归档，检查解码器、编码器、构建脚本及补丁。可将解压后的 `yingke-bvc2-ffmpeg` 放在客户端旁，或将 `YINGKE_BVC2_FFMPEG` 指向 `build/bytevc2/x64/yingke-bvc2-ffmpeg` 的绝对路径。
 
 ## 离线文档检查
 

@@ -1,6 +1,7 @@
 # Fresh test data from the HTTPS fixture. Exercise an actual EOF event.
 wait_match 'session=1 ep=1 .*path=Direct' 40
 worker=$(pgrep -P "$app" -f 'yingke-mpv.*--worker')
+test "/proc/$worker/exe" -ef "$(dirname "$exe")/yingke-mpv"
 key Right
 sleep .8
 key Right

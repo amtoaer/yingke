@@ -6,7 +6,6 @@ mod proxy;
 mod state;
 mod theme;
 mod ui;
-mod worker_path;
 use playback::Panel;
 use rune::{App, AppSpec, ColorScheme, Key, KeyEvent, MediaKey, Tx};
 use state::{Route, State};

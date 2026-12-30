@@ -1,26 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset YINGKE_BUNDLE_WORKER
-out=dist/yingke-0.2.0-linux-x86_64
-mkdir -p "$out"
+mkdir -p dist
 export CARGO_TARGET_DIR="$PWD/target"
 cargo build --locked --release --workspace --bins
 for b in yingke yingke-mpv; do
-    install -m755 "target/release/$b" "$out/$b.tmp"
-    strip --strip-unneeded "$out/$b.tmp"
-    mv -f "$out/$b.tmp" "$out/$b"
+    install -m755 "target/release/$b" "dist/$b.tmp"
+    strip --strip-unneeded "dist/$b.tmp"
+    mv -f "dist/$b.tmp" "dist/$b"
 done
-if [ -x build/bytevc2/x64/yingke-bvc2-ffmpeg ]; then
-    install -m755 build/bytevc2/x64/yingke-bvc2-ffmpeg "$out/yingke-bvc2-ffmpeg"
-fi
-if [ -x build/bytevc2/x64/yingke-bvc2-ffmpeg ]; then
-    export YINGKE_BUNDLE_BVC2_FFMPEG="$PWD/build/bytevc2/x64/yingke-bvc2-ffmpeg"
-fi
-YINGKE_BUNDLE_WORKER="$PWD/$out/yingke-mpv" cargo build --locked --release -p yingke-desktop
-install -m755 target/release/yingke dist/yingke.tmp
-strip --strip-unneeded dist/yingke.tmp
-mv -f dist/yingke.tmp dist/yingke
 dist/yingke --version
-"$out/yingke" --version
-ls -lh dist/yingke "$out"/yingke*
+ls -lh dist/yingke dist/yingke-mpv

@@ -62,6 +62,7 @@ pub struct Player {
     pub index: usize,
     pub number: u32,
     pub quality: u32,
+    bytevc2_downgrade_from: Option<u32>,
     expires: Option<u64>,
     refreshed: bool,
     loading_comments: Option<CancellationToken>,
@@ -96,6 +97,7 @@ impl Default for Player {
             index: 0,
             number: 1,
             quality: 0,
+            bytevc2_downgrade_from: None,
             expires: None,
             refreshed: false,
             loading_comments: None,
@@ -385,6 +387,7 @@ impl State {
                     );
                 }
                 p.quality = media.quality;
+                p.bytevc2_downgrade_from = media.bytevc2_downgrade_from;
                 p.expires = media.expires_at;
                 p.refreshed |= media.refreshed;
                 if !catalogue {
@@ -914,6 +917,15 @@ impl State {
         }
         if progress {
             self.prefetch_next()
+        }
+        let p = &mut self.player;
+        if p.clock.loaded
+            && p.worker.is_some()
+            && let Some(from) = p.bytevc2_downgrade_from.take()
+        {
+            let quality = p.quality;
+            self.notify(format!("缺少 ByteVC2 转码器，已从 {from}P 降至 {quality}P"));
+            dirty = true;
         }
         dirty
     }

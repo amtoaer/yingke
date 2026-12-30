@@ -817,6 +817,9 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
     if let Some(which) = p.panel {
         body = body.child(panel(s, t, w, h, which))
     }
+    if let Some((msg, _)) = &s.alert {
+        body = body.child(toast(t, msg, w, h - 129.));
+    }
     let mut root = if narrow { col() } else { row() }
         .size(width, height)
         .fill(t["player-bg"])

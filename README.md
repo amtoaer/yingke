@@ -16,7 +16,7 @@
 
 ## 快速开始
 
-在 **Linux x86_64** 测试包的解压目录运行 `./yingke`。映刻直接从[红果官网和 App](docs/SOURCES.md) 获取内容。各集能否播放取决于红果提供的资源和访问权限。
+解压 **Linux x86_64** 标准包，将 `yingke` 和 `yingke-mpv` 保留在同一目录，运行 `./yingke`。映刻直接从[红果官网和 App](docs/SOURCES.md) 获取内容。各集能否播放取决于红果提供的资源和访问权限。
 
 - **运行依赖**　安装 libmpv、libcrypto-awslc、libgcc 和中文字体。测试环境为 Arch Linux 和 mpv 0.42.0。
 - **内嵌播放**　需要 Wayland、Vulkan 和支持 DMA-BUF 的驱动。若无法内嵌，可用 `./yingke --window` 尝试独立窗口。
@@ -48,7 +48,7 @@
 <summary>解码与播放排查</summary>
 
 - 按 `I` 查看实际解码器、画面导入方式和丢帧数。`--hwdec` 可选 `auto`、`vulkan`、`nvdec`、`vaapi` 或 `no`。软件解码仍需满足内嵌播放的显示条件。
-- 单文件版首次播放会将播放组件解压到 `$XDG_CACHE_HOME/yingke/bin`。若缓存分区禁止执行文件，请改用压缩包，并将 `yingke` 和 `yingke-mpv` 放在同一目录。
+- **ByteVC2 转码器可选**。将组件包中的 `yingke-bvc2-ffmpeg` 放在主程序旁，也可用 `YINGKE_BVC2_FFMPEG` 指定可执行文件路径。缺少转码器时会跳过 ByteVC2，若清晰度降低，播放器会提示。仅有 ByteVC2 片源时需要安装组件。
 - 用 `YINGKE_METRICS=1 ./yingke` 输出播放统计。分享日志前请移除私人路径、查询参数和用户数据。
 
 </details>
@@ -67,16 +67,15 @@
 用 rustup 安装 `rust-toolchain.toml` 指定的工具链。准备 Git、pkg-config、C 编译器及 libmpv、Wayland、Vulkan 和字体开发库，在仓库根目录执行以下命令。
 
 ```sh
-./scripts/release
-./dist/yingke
+cargo build --locked --release --workspace --bins
+./target/release/yingke
 ```
 
 <details>
 <summary>可选的 ByteVC2 转码与发行打包</summary>
 
-需要 ByteVC2 时，在构建前运行 `bash scripts/build-bytevc2.sh`。也可将 `yingke-bvc2-ffmpeg` 放在主程序旁，或用 `YINGKE_BVC2_FFMPEG` 指定路径。
-
-构建后执行 `./scripts/package`，在 `dist/` 生成 Linux 包、源码包、校验文件及 Arch Linux 的 PKGBUILD。打包还需 Python 3、GNU tar、zstd、binutils 和 desktop-file-utils。
+- 依次执行 `./scripts/release` 和 `./scripts/package`，在 `dist/` 生成两个可执行文件、Linux 标准包、源码包、校验文件及 Arch Linux 的 PKGBUILD。打包还需 Python 3、GNU tar、zstd、binutils 和 desktop-file-utils。
+- 在 Linux x86_64 上单独运行 `./scripts/build-bytevc2.sh` 可生成转码组件包、对应源码包和校验文件，输出到 `dist/bytevc2/`。构建组件还需 curl、make 和 patch。
 
 </details>
 

@@ -98,10 +98,13 @@ def collect(root, dest, binary):
     checksum = digest(binary)
     if (root / "release.sha256").is_file():
         assert checksum == (root / "release.sha256").read_text().split()[0]
+    fixture = Path("target/fixture/release/yingke")
     report = dict(version="0.2.0", sha256=checksum,
+                  worker_sha256=digest(binary.with_name("yingke-mpv")),
                   hongguo=dict(title="家里家外", listed=listed, first=real, source=source,
                                 second="unavailable" if unavailable else "playing"),
-                  fixture_sha256=digest(Path("target/fixture/release/yingke")),
+                  fixture_sha256=digest(fixture),
+                  fixture_worker_sha256=digest(fixture.with_name("yingke-mpv")),
                   controlled_fixture=dict(title="暮色列车 · 样片", fourth=sample,
                                           auto_next="1 -> 2", online_comments=18),
                   audio_output="null")

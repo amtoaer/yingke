@@ -651,23 +651,20 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
                 )
                 .child(side(s, t, 215., h, top).absolute(0., 0.))
         }
-    }
-    if let Some((msg, _)) = &s.alert {
-        root = root.child(
-            row().absolute(0., (h - 86.).max(10.)).w(w).center().child(
-                row()
-                    .px(18.)
-                    .py(11.)
-                    .radius(10.)
-                    .fill(t["toast-bg"])
-                    .child(label(
-                        clip(msg, ((w - 50.) / 14.) as usize),
-                        14.,
-                        550.,
-                        t["toast-text"],
-                    )),
-            ),
-        );
+        if let Some((msg, _)) = &s.alert {
+            root = root.child(toast(t, msg, w, h - 86.));
+        }
     }
     root
+}
+
+fn toast(t: T, msg: &str, w: f32, y: f32) -> El {
+    row().absolute(0., y.max(10.)).w(w).center().child(
+        row().px(18.).py(11.).radius(10.).fill(t["toast-bg"]).child(
+            label(msg, 14., 550., t["toast-text"])
+                .max_w((w - 50.).max(1.))
+                .max_lines(1)
+                .ellipsis("…"),
+        ),
+    )
 }

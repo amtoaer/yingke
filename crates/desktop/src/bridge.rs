@@ -1,5 +1,5 @@
 use crate::proxy::{self, SurfaceContentUpdate, SurfaceUpdate};
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use rune::{
     NativeSurface, Waker,
     native_surface::{GpuFrame, linux},
@@ -108,7 +108,8 @@ impl Worker {
                 return Ok(worker);
             }
         }
-        let worker = crate::worker_path::executable()?;
+        let worker = env::current_exe()?.with_file_name("yingke-mpv");
+        ensure!(worker.is_file(), "请将 yingke-mpv 放在映刻主程序旁");
         let mut command = Process::new(worker);
         let (mut write, stdio) = UnixStream::pair()?;
         write.set_write_timeout(Some(Duration::from_millis(100)))?;

@@ -4,22 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 base=yingke-0.2.0
 linux=$base-linux-x86_64
-out=dist/$linux
-test -x "$out/yingke-mpv" && test -x "$out/yingke" && test -x dist/yingke
+test -x dist/yingke && test -x dist/yingke-mpv
 desktop-file-validate packaging/io.github.amtoaer.Yingke.desktop
 python3 scripts/notices.py
-install -Dm644 -t "$out/packaging" packaging/io.github.amtoaer.Yingke.{svg,desktop}
-cp -r licenses docs "$out/"
-cp -r licenses docs dist/
-cp -r vendor "$out/"
-cp README.md Cargo.lock "$out/"
-cp README.md dist/README.md
 tarargs=(--sort=name --numeric-owner --owner=0 --group=0 --mtime='@0' --exclude='__pycache__' --exclude='*.pyc')
-tar "${tarargs[@]}" -C dist -cf - "$linux" | zstd -q -T0 -3 -f -o "dist/$linux.tar.zst"
+tar "${tarargs[@]}" --transform="s|^|$linux/|" -cf - \
+    README.md LICENSE Cargo.lock docs licenses packaging/io.github.amtoaer.Yingke.{svg,desktop} \
+    -C dist yingke yingke-mpv | zstd -q -T0 -3 -f -o "dist/$linux.tar.zst"
 tar "${tarargs[@]}" --transform="s|^|$base/|" -cf - README.md LICENSE docs Cargo.toml Cargo.lock rust-toolchain.toml .gitignore assets crates licenses packaging samples scripts tests vendor | zstd -q -T0 -3 -f -o "dist/$base-source.tar.zst"
 digest=$(sha256sum "dist/$linux.tar.zst"|cut -d' ' -f1)
 sed "s/'SKIP'/'$digest'/" packaging/PKGBUILD >dist/PKGBUILD
 cd dist
-sha256sum yingke docs/REPORT.html docs/evidence/0.2.0/results.json "$linux/yingke" "$linux/yingke-mpv" "$linux.tar.zst" "$base-source.tar.zst" PKGBUILD > SHA256SUMS
+sha256sum yingke yingke-mpv "$linux.tar.zst" "$base-source.tar.zst" PKGBUILD > SHA256SUMS
 sha256sum --check SHA256SUMS
-ls -lh yingke *.zst
+ls -lh yingke yingke-mpv *.zst

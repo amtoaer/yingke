@@ -10,7 +10,6 @@ mod service;
 mod sign;
 pub use app::AppSource;
 pub use bvc2::prepare as prepare_bytevc2;
-pub use bvc2::set_binary_path as set_bvc2_binary;
 pub use play::{Codec, Stream};
 pub use proxy::MediaProxy;
 use reqwest::{Client, Url};

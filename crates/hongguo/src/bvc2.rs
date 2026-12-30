@@ -1,59 +1,45 @@
 //! ByteVC2 fallback: transcode with a patched FFmpeg sidecar.
 //! SPDX-License-Identifier: GPL-3.0-only
 use std::{
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
 
-use std::sync::OnceLock;
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::{Codec, Error, Result, Stream};
 
 const MAX_INPUT: usize = 1024 * 1024 * 1024;
-static EMBEDDED: OnceLock<PathBuf> = OnceLock::new();
 
-pub fn set_binary_path(path: PathBuf) {
-    let _ = EMBEDDED.set(path);
+fn executable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
-pub fn binary_path() -> Option<PathBuf> {
-    if let Some(path) = EMBEDDED.get()
-        && path.is_file()
-    {
-        return Some(path.clone());
-    }
-    if let Some(path) = std::env::var_os("YINGKE_BVC2_FFMPEG") {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(path) = exe.parent().map(|p| p.join("yingke-bvc2-ffmpeg"))
-        && path.is_file()
+fn binary_path() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("YINGKE_BVC2_FFMPEG").map(PathBuf::from)
+        && executable(&path)
     {
         return Some(path);
     }
-    let arch = std::env::consts::ARCH;
-    let candidates = [
-        format!("x64"),
-        format!("x86_64"),
-        arch.to_string(),
-        "arm64".to_string(),
-        "aarch64".to_string(),
-    ];
-    for arch in candidates {
-        for name in ["yingke-bvc2-ffmpeg", "ffmpeg"] {
-            let path = Path::new("build").join("bytevc2").join(&arch).join(name);
-            if path.is_file() {
-                return Some(path);
-            }
-        }
-    }
-    None
+    let path = std::env::current_exe()
+        .ok()?
+        .with_file_name("yingke-bvc2-ffmpeg");
+    executable(&path).then_some(path)
+}
+
+pub(super) async fn transcoder() -> Option<PathBuf> {
+    tokio::task::spawn_blocking(binary_path)
+        .await
+        .ok()
+        .flatten()
+}
+
+pub(super) fn missing_transcoder() -> Error {
+    Error::App("未找到 ByteVC2 转码器，请安装 yingke-bvc2-ffmpeg".into())
 }
 
 fn limit_bytes(seconds: f64) -> u64 {
@@ -79,8 +65,7 @@ pub async fn prepare(mut stream: Stream, cancel: CancellationToken) -> Result<St
     if stream.codec != Codec::ByteVc2 {
         return Ok(stream);
     }
-    let binary = binary_path()
-        .ok_or_else(|| Error::App("未找到 ByteVC2 转码器，请安装 yingke-bvc2-ffmpeg".into()))?;
+    let binary = transcoder().await.ok_or_else(missing_transcoder)?;
     let suffix = crate::sign::hex_lower(&crate::sign::random_bytes::<8>());
     let dir = std::env::temp_dir().join(format!("yingke-bvc2-{}-{suffix}", std::process::id()));
     {

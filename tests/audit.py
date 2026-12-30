@@ -28,6 +28,10 @@ def validate(stage):
     }
     for name, folder in folders.items():
         assert folder.is_dir()
+        if name != "source":
+            binaries = folder if name == "linux" else folder / "usr/bin"
+            executables = {p for p in folder.rglob("*") if p.is_file() and p.stat().st_mode & 0o111}
+            assert executables == {binaries / "yingke", binaries / "yingke-mpv"}, executables
         count = 0
         for path in folder.rglob("*"):
             relative = path.relative_to(folder)
@@ -66,13 +70,13 @@ def receipt(dist):
         "# 映刻 0.2.0 归档验收",
         "",
         "Linux 与 Arch 归档中的主程序和播放进程均与构建产物逐字节一致。"
-        "已检查单文件版及两个归档中的启动选项，并用临时 HTTPS 样片服务静音测试了解包后的播放进程。",
+        "两个包均只含这两个可执行文件。已检查启动选项，并用临时 HTTPS 样片服务静音测试了解包后的播放进程。",
         "",
         "源码、主题、测试和打包脚本均与工作区逐文件校验。未执行系统安装，未签名。",
         "",
         "## 本次核对的 SHA-256", "", "~~~text",
     ]
-    for filename in ("yingke", "docs/REPORT.html", BASE+"-source.tar.zst",
+    for filename in ("yingke", "yingke-mpv", BASE+"-source.tar.zst",
                      BASE+"-linux-x86_64.tar.zst", BASE+"-1-x86_64.pkg.tar.zst"):
         lines.append(digest(dist / filename) + "  " + filename)
     lines.extend(["~~~", "", "在交付目录执行 `sha256sum --check SHA256SUMS` 可核对全部摘要。",

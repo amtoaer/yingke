@@ -1,4 +1,5 @@
 /target
+/build/bytevc2/
 /dist
 /out
 *.log

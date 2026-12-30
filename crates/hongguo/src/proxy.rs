@@ -535,6 +535,7 @@ mod tests {
             seconds: 0.0,
             expires_at: None,
             quality: 0,
+            bytevc2_downgrade_from: None,
             refreshed: false,
             key: Some(key),
             codec: crate::Codec::H264,

@@ -1002,6 +1002,18 @@ impl AppSource {
 
     async fn resolve_stream(&self, vid: &str, quality: u32) -> Result<Stream> {
         let model = self.play_model(vid).await?;
+        self.select_stream(&model, quality, async || {
+            crate::bvc2::transcoder().await.is_some()
+        })
+        .await
+    }
+
+    async fn select_stream(
+        &self,
+        model: &Value,
+        quality: u32,
+        has_transcoder: impl AsyncFn() -> bool,
+    ) -> Result<Stream> {
         let mut candidates = Vec::new();
         if let Some(list) = model["video_list"].as_object() {
             candidates.extend(list.values().cloned());
@@ -1090,16 +1102,7 @@ impl AppSource {
                 if !trusted_cdn(&url) {
                     continue;
                 }
-                rows.push((
-                    pixels,
-                    rank,
-                    codec,
-                    key,
-                    width,
-                    height,
-                    quality_text.clone(),
-                    url,
-                ));
+                rows.push((pixels, rank, codec, key, width, height, url));
             }
         }
         if rows.is_empty() {
@@ -1117,7 +1120,12 @@ impl AppSource {
         }
         let seconds = model["video_duration"].as_f64().unwrap_or_default().max(0.);
         let mut last_error = None;
-        for (pixels, _, codec, key, width, height, quality_text, url) in rows {
+        let mut skipped_bytevc2 = None;
+        for (pixels, _, codec, key, width, height, url) in rows {
+            if codec == Codec::ByteVc2 && (skipped_bytevc2.is_some() || !has_transcoder().await) {
+                skipped_bytevc2.get_or_insert(pixels);
+                continue;
+            }
             let mut key = key;
             let mut plan = None;
             if codec != Codec::ByteVc2 && key.is_some() {
@@ -1141,16 +1149,9 @@ impl AppSource {
                 height,
                 seconds,
                 expires_at: None,
-                quality: if pixels > 0 {
-                    pixels
-                } else {
-                    quality_text
-                        .chars()
-                        .filter(|c| c.is_ascii_digit())
-                        .collect::<String>()
-                        .parse()
-                        .unwrap_or_default()
-                },
+                quality: pixels,
+                bytevc2_downgrade_from: skipped_bytevc2
+                    .filter(|&higher| pixels > 0 && higher > pixels),
                 refreshed: false,
                 key,
                 codec,
@@ -1159,7 +1160,7 @@ impl AppSource {
                 proxy: None,
             });
         }
-        Err(last_error.unwrap_or(Error::Protected))
+        Err(last_error.unwrap_or_else(crate::bvc2::missing_transcoder))
     }
 
     async fn comments_impl(&self, series: &str, episode: &str) -> Result<CommentPage> {
@@ -1704,4 +1705,64 @@ fn trusted_cdn(value: &str) -> bool {
         && ["qznovelvod.com", "fqnovelvod.com", "douyinvod.com"]
             .iter()
             .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn variant(codec: &str, pixels: u32) -> Value {
+        json!({
+            "codec_type": codec, "width": pixels, "height": 1920,
+            "main_url": "https://test.fqnovelvod.com/clip.mp4"
+        })
+    }
+
+    #[tokio::test]
+    async fn bytevc2_downgrade_respects_quality_preference_and_transcoder() {
+        let app = AppSource::new(Default::default()).unwrap();
+        let model = json!({"video_list": [
+            variant("h264", 540), variant("bytevc2", 1080), variant("hevc", 720)
+        ]});
+        for quality in [0, 1080] {
+            let stream = app
+                .select_stream(&model, quality, async || false)
+                .await
+                .unwrap();
+            assert_eq!((stream.codec, stream.quality), (Codec::Hevc, 720));
+            assert_eq!(stream.bytevc2_downgrade_from, Some(1080));
+        }
+        let stream = app
+            .select_stream(&model, 540, async || false)
+            .await
+            .unwrap();
+        assert_eq!((stream.codec, stream.quality), (Codec::H264, 540));
+        assert_eq!(stream.bytevc2_downgrade_from, None);
+
+        let stream = app.select_stream(&model, 0, async || true).await.unwrap();
+        assert_eq!((stream.codec, stream.quality), (Codec::ByteVc2, 1080));
+        assert_eq!(stream.bytevc2_downgrade_from, None);
+    }
+
+    #[tokio::test]
+    async fn bytevc2_same_quality_is_not_a_downgrade() {
+        let app = AppSource::new(Default::default()).unwrap();
+        let model = json!({"video_list": [
+            variant("bvc2", 1080), variant("hevc", 1080), variant("h264", 1080)
+        ]});
+        let stream = app.select_stream(&model, 0, async || false).await.unwrap();
+        assert_eq!((stream.codec, stream.quality), (Codec::H264, 1080));
+        assert_eq!(stream.bytevc2_downgrade_from, None);
+    }
+
+    #[tokio::test]
+    async fn bytevc2_only_requires_a_transcoder() {
+        let app = AppSource::new(Default::default()).unwrap();
+        let model =
+            json!({"video_list": {"high": variant("bytevc2", 1080), "low": variant("bvc2", 720)}});
+        assert!(matches!(
+            app.select_stream(&model, 0, async || false).await,
+            Err(Error::App(message)) if message.contains("未找到 ByteVC2 转码器")
+        ));
+    }
 }

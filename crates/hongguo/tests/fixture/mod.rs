@@ -74,6 +74,7 @@ impl DramaSource for Fixture {
             height: 720,
             seconds: 24.,
             quality: 720,
+            bytevc2_downgrade_from: (quality == 1080).then_some(1080),
             refreshed,
             expires_at: None,
             key: None,
