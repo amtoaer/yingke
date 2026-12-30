@@ -812,12 +812,14 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
                 .map(|(n, y)| {
                     let key = y.id.clone();
                     let title = clip(&y.title, 14);
-                    (
-                        title.chars().count(),
+                    let mut button =
                         chip(t, format!("season{n}"), &title, y.id == id, move |s, _| {
                             s.go(R::Detail(key.clone()))
-                        }),
-                    )
+                        });
+                    if title != y.title {
+                        button = button.help(&y.title).label(&y.title);
+                    }
+                    (title.chars().count(), button)
                 })
                 .collect();
             page = page.child(sub(t, "同系列")).child(tags(l, buttons))
