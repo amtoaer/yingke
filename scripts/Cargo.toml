@@ -7,8 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [[example]]
-name = "notices"
-path = "notices.rs"
+name = "xtask"
+path = "xtask.rs"
 test = true
 
 [dev-dependencies]

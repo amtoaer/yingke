@@ -19,7 +19,7 @@ fn media(codec: &str, switch: bool) -> Result<Desktop> {
     let input = root.join(format!("{codec}-long.mp4"));
     let alt = root.join("hevc-long.mp4");
     let server = Server::with_media(Fault::None, &input, switch.then_some(alt.as_path()))
-        .context("generate test media with tests/fixtures.sh")?;
+        .context("generate test media with cargo xtask fixtures")?;
     Desktop::start(server, 800)
 }
 

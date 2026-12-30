@@ -4,7 +4,7 @@
 
 - 红果 App 设备注册、请求签名、CENC 解密/重写与媒体代理参考了 [hongguo-open-player](https://github.com/zfdang/hongguo-open-player)（提交 `f2257d165b192fee6a177098666f346d6f8f396e`）及其标注的 GPL-3.0-only 上游实现。注：该参考仓库的 `package.json` 和源文件 SPDX 标注为 GPL-3.0-only，但仓库根部 `LICENSE` 文件实际是 AGPL-3.0 文本，存在不一致；本项目按源文件与 `package.json` 的 GPL-3.0-only 标注处理。
 - V5 播放取址与真实设备 medusa 报文参考了 [openhongguo](https://github.com/beilunyang/openhongguo/tree/7df167c9572e7c12ed00f009bb212190eb7175f6)（Apache-2.0）；该 SDK 是原项目主分支 PR #122 采用的匿名设备兜底通道。
-- 可选的 ByteVC2 转码组件使用 x264 和带补丁的 FFmpeg。组件包和对应源码包由 `scripts/build-bytevc2.sh` 独立生成。分发时请一并提供对应源码、补丁和本目录许可声明。
+- 可选的 ByteVC2 转码组件使用 x264 和带补丁的 FFmpeg。组件包和对应源码包由 `cargo xtask bytevc2` 独立生成。分发时请一并提供对应源码、补丁和本目录许可声明。
 
 - Rune 取自 [anomalyco/rune](https://github.com/anomalyco/rune/tree/4acf278793a62a985f4f877817874e1dc82eda8f)，保留 MIT、字体和上游第三方声明。界面图标源文件位于 `crates/desktop/src/icons.rs`。
 - Wayland 代理基于 [Mutsumi](https://github.com/MutsumiUniverse/Mutsumi/tree/c5b270909d76e56168c9d20b19a3c1982627ac05/src/video/mpv/proxy) 的 MIT 代码，在本项目中修改了帧队列、回收、回调和 Rune 对接。相关路线参考 [Tsukimi](https://github.com/tsukinaha/tsukimi)。没有改写 Rune 上游源码。

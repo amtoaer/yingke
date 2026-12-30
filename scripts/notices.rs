@@ -127,7 +127,7 @@ fn generate(mut packages: Vec<Package>) -> Result<(String, String)> {
     Ok((index, notices))
 }
 
-fn main() -> Result<()> {
+pub fn write() -> Result<()> {
     let output = Command::new("cargo")
         .args([
             "metadata",
