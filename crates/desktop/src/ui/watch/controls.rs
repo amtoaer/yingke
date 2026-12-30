@@ -3,6 +3,7 @@ use crate::{
         COMMENT, FULL, GRID, INFO, LEFT, NEXT, PAUSE, PLAY, PREV, RESTORE, SIDE, SILENT, SOUND,
     },
     playback::Panel,
+    theme::MEDIA,
     ui::{S, T, label, line, role, space},
 };
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row};
@@ -20,9 +21,9 @@ fn glyph(
             .size(36., 36.)
             .radius(8.)
             .center()
-            .hover(t["player-control"])
+            .hover(MEDIA.control)
             .help(name)
-            .child(icon(g, 19.).color(t["player-fg"])),
+            .child(icon(g, 19.).color(MEDIA.text)),
         t,
         key,
         name,
@@ -42,17 +43,13 @@ fn slider(s: &S, t: T, w: f32, time: bool) -> El {
     let frac = (current / max.max(0.01)).clamp(0., 1.) as f32;
     let x = (w - 10.) * frac + 5.;
     let thick = if time { 4. } else { 3. };
-    let c = if time {
-        t["player-progress"]
-    } else {
-        t["player-fg"]
-    };
+    let c = if time { t.primary } else { MEDIA.text };
     let r = if time { 6. } else { 5. };
     el().size(w, 25.)
         .key(if time { "seek" } else { "volume" })
         .role("slider")
         .label(if time { "播放进度" } else { "音量" })
-        .focus_ring(1.5, 2., t["focus"])
+        .focus_ring(1.5, 2., t.ring)
         .cursor(Cursor::Pointer)
         .range_value(current, 0., max.max(0.01))
         .range_step(5.)
@@ -98,7 +95,7 @@ fn slider(s: &S, t: T, w: f32, time: bool) -> El {
             el().absolute(0., 12.5 - thick / 2.)
                 .size(w, thick)
                 .radius(2.)
-                .fill(t["player-track"]),
+                .fill(MEDIA.track),
         )
         .child(
             el().absolute(0., 12.5 - thick / 2.)
@@ -136,7 +133,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
             }
             s.previous()
         }))
-        .child(line(title, 16., 620., t["player-fg"], w - 205.))
+        .child(line(title, 16., 620., MEDIA.text, w - 205.))
         .child(space());
     if w > 415. {
         top = top.child(glyph(t, "comments", &COMMENT, "弹幕选项  D", |s, _| {
@@ -174,7 +171,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
             ),
             12.5,
             510.,
-            t["player-fg"],
+            MEDIA.text,
         ))
         .child(space());
     if w > 625. {
@@ -190,7 +187,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
                 .px(9.)
                 .radius(7.)
                 .center()
-                .hover(t["player-control"])
+                .hover(MEDIA.control)
                 .child(label(
                     if res == 0 {
                         if catalogue {
@@ -203,7 +200,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
                     },
                     13.,
                     570.,
-                    t["player-fg"],
+                    MEDIA.text,
                 )),
             t,
             "decoder",
@@ -224,8 +221,8 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
                 .px(7.)
                 .radius(7.)
                 .center()
-                .hover(t["player-control"])
-                .child(label(format!("{}×", cfg.speed), 14., 580., t["player-fg"])),
+                .hover(MEDIA.control)
+                .child(label(format!("{}×", cfg.speed), 14., 580., MEDIA.text)),
             t,
             "speed",
             "倍速",
@@ -274,7 +271,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, item: &Show) -> El {
         })
         .child(slider(s, t, w - 2. * pad, true))
         .child(tools);
-    let bg = t["player-bg"];
+    let bg = MEDIA.background;
     el().absolute(0., 0.)
         .key("player-controls")
         .size(w, h)

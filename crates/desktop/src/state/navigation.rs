@@ -102,6 +102,7 @@ impl State {
         self.drawer = false;
         self.recent_open = false;
         self.expanded = false;
+        self.editing_dark_theme = None;
         self.show_all = false;
         self.delete_all = false;
         self.sort = false;

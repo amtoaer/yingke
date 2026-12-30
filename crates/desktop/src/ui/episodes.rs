@@ -70,11 +70,11 @@ pub(super) fn grid(s: &S, t: T, x: &Show, w: f32, cols: usize) -> El {
             let id = x.id.clone();
             let now = current == Some(idx);
             let c = if now {
-                t["primary-foreground"]
+                t.primary_foreground
             } else if s.lib.progress_for(x, idx).is_some_and(|p| p.completed) {
-                t["muted-foreground"]
+                t.muted_foreground
             } else {
-                t["foreground"]
+                t.foreground
             };
             let mut b = row()
                 .size(cell, if watching { 37. } else { 40. })
@@ -83,12 +83,12 @@ pub(super) fn grid(s: &S, t: T, x: &Show, w: f32, cols: usize) -> El {
                 .radius(7.)
                 .help(&x.episodes[idx].title);
             if now {
-                b = b.fill(t["primary"]);
+                b = b.fill(t.primary);
                 if cell >= 41. {
                     b = b.child(icon(&PLAY, 10.).color(c))
                 }
             } else {
-                b = b.fill(t["muted"]).hover(t["selected"])
+                b = b.fill(t.muted).hover(t.selected)
             }
             lane = lane.child(role(
                 b.child(label(x.episodes[idx].number(idx).to_string(), 14., 550., c)),

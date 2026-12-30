@@ -1,89 +1,140 @@
-use rune::Color;
-use serde::Deserialize;
-use std::{collections::HashMap, ops::Index, sync::LazyLock};
-use yingke_core::Settings;
+mod palettes;
 
-#[derive(Deserialize)]
-struct File {
-    id: String,
-    name: String,
-    pair: String,
-    scheme: String,
-    tokens: HashMap<String, String>,
+use rune::Color;
+use std::sync::LazyLock;
+use yingke_core::{ColorTheme, Settings};
+
+pub struct Palette {
+    pub id: ColorTheme,
+    pub name: &'static str,
+    pub background: Color,
+    pub surface: Color,
+    pub sidebar: Color,
+    pub foreground: Color,
+    pub muted_foreground: Color,
+    pub muted: Color,
+    pub border: Color,
+    pub primary: Color,
+    pub primary_foreground: Color,
+    pub accent: Color,
+    pub selected: Color,
+    pub ring: Color,
+    pub danger: Color,
+    pub success: Color,
 }
-pub struct Theme {
-    pub id: String,
-    pub name: String,
-    pair: String,
-    pub dark: bool,
-    tokens: HashMap<String, Color>,
+
+pub struct MediaColors {
+    pub background: Color,
+    pub text: Color,
+    pub control: Color,
+    pub track: Color,
+    pub ink: Color,
+    pub scrim: Color,
+    pub chip: Color,
+    pub lower: Color,
 }
-impl Index<&str> for Theme {
-    type Output = Color;
-    fn index(&self, k: &str) -> &Color {
-        &self.tokens[k]
-    }
-}
-fn color(s: &str) -> Color {
-    assert!(s.starts_with('#') && (s.len() == 7 || s.len() == 9));
-    let c = Color::srgb(u32::from_str_radix(&s[1..7], 16).unwrap());
-    if s.len() == 9 {
-        c.alpha(u8::from_str_radix(&s[7..], 16).unwrap() as f32 / 255.)
-    } else {
-        c
-    }
-}
-pub static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
-    let files: Vec<File> =
-        serde_json::from_str(include_str!("../../../assets/themes.json")).unwrap();
-    files
-        .into_iter()
-        .map(|f| Theme {
-            id: f.id,
-            name: f.name,
-            pair: f.pair,
-            dark: f.scheme == "dark",
-            tokens: f.tokens.into_iter().map(|(k, v)| (k, color(&v))).collect(),
-        })
-        .collect()
+
+pub static MEDIA: LazyLock<MediaColors> = LazyLock::new(|| MediaColors {
+    background: Color::srgb(0x090a0e),
+    text: Color::WHITE,
+    control: Color::srgba(0xffffff23),
+    track: Color::srgba(0xffffff45),
+    ink: Color::srgb(0x101720),
+    scrim: Color::srgb(0x040b14),
+    chip: Color::srgba(0x080e178c),
+    lower: Color::srgba(0x09101ab8),
 });
-pub fn choose(settings: &Settings, system: bool) -> &'static Theme {
-    let t = THEMES
-        .iter()
-        .find(|t| t.id == settings.theme)
-        .unwrap_or(&THEMES[0]);
-    if settings.follow_system {
-        pair(t, system)
-    } else {
-        t
+
+pub fn readable(color: Color, background: Color) -> Color {
+    if color.contrast(background) >= 4.5 {
+        return color;
     }
+    let ink = if Color::BLACK.contrast(background) > Color::WHITE.contrast(background) {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    };
+    for step in 1..10 {
+        let adjusted = color.mix(ink, step as f32 / 10.);
+        if adjusted.contrast(background) >= 4.5 {
+            return adjusted;
+        }
+    }
+    ink
 }
-pub fn pair(t: &Theme, dark: bool) -> &'static Theme {
-    THEMES
-        .iter()
-        .find(|alt| alt.pair == t.pair && alt.dark == dark)
-        .unwrap_or(&THEMES[0])
+
+pub static PALETTES: LazyLock<[Palette; ColorTheme::ALL.len()]> = LazyLock::new(|| {
+    ColorTheme::ALL.map(|id| {
+        let mut p = palettes::palette(id);
+        p.primary_foreground = readable(p.primary_foreground, p.primary);
+        for bg in [p.background, p.surface, p.sidebar, p.muted] {
+            p.muted_foreground = readable(p.muted_foreground, bg);
+        }
+        p.success = readable(p.success, p.background);
+        p.danger = readable(p.danger, p.muted);
+        p
+    })
+});
+
+pub fn palette(settings: &Settings, dark: bool) -> &'static Palette {
+    let id = if dark {
+        settings.dark_theme
+    } else {
+        settings.light_theme
+    };
+    &PALETTES[id as usize]
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yingke_core::ThemeMode;
+
     #[test]
-    fn every_theme_and_system_pair() {
-        assert_eq!(THEMES.len(), 8);
-        for t in THEMES.iter() {
-            assert_eq!(t.tokens.len(), 45);
-            for k in THEMES[0].tokens.keys() {
-                let _ = t[k];
-            }
-            let mut p = Settings {
-                theme: t.id.clone(),
-                ..Settings::default()
+    fn theme_mode_selects_independent_palettes() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.theme_mode, ThemeMode::System);
+        assert_eq!(palette(&settings, false).id, ColorTheme::RosePineDawn);
+        assert_eq!(palette(&settings, true).id, ColorTheme::RosePineMoon);
+        settings.light_theme = ColorTheme::AyuMirage;
+        settings.dark_theme = ColorTheme::CatppuccinLatte;
+        for system_dark in [false, true] {
+            assert_eq!(ThemeMode::System.is_dark(system_dark), system_dark);
+            assert_eq!(
+                palette(&settings, ThemeMode::Light.is_dark(system_dark)).id,
+                settings.light_theme
+            );
+            assert_eq!(
+                palette(&settings, ThemeMode::Dark.is_dark(system_dark)).id,
+                settings.dark_theme
+            );
+        }
+    }
+
+    #[test]
+    fn all_palettes_round_trip_and_keep_text_legible() {
+        for (index, p) in PALETTES.iter().enumerate() {
+            assert_eq!(p.id as usize, index);
+            let settings = Settings {
+                light_theme: p.id,
+                dark_theme: p.id,
+                ..Default::default()
             };
-            assert_eq!(choose(&p, false).pair, t.pair);
-            assert!(choose(&p, true).dark);
-            assert!(!choose(&p, false).dark);
-            p.follow_system = false;
-            assert_eq!(choose(&p, !t.dark).id, t.id);
+            let json = serde_json::to_string(&settings).unwrap();
+            assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), settings);
+            for (fg, bg) in [
+                (p.foreground, p.background),
+                (p.primary_foreground, p.primary),
+                (p.muted_foreground, p.background),
+                (p.muted_foreground, p.surface),
+                (p.muted_foreground, p.sidebar),
+                (p.muted_foreground, p.muted),
+                (p.success, p.background),
+                (p.danger, p.muted),
+            ] {
+                assert!(fg.contrast(bg) >= 4.5, "{}", p.name);
+            }
+            assert!(p.primary.contrast(MEDIA.background) >= 3., "{}", p.name);
         }
     }
 }

@@ -1,6 +1,7 @@
 use super::{empty, grid, rank_card};
 use crate::{
     icons::{LEFT, LOOP, PLAY, RIGHT, SAVE, SAVED},
+    theme::MEDIA,
     ui::{Layout, R, S, T, btn, chip, hint, image, label, line, role, space, sub},
 };
 use rune::{El, col, el, icon, row};
@@ -14,7 +15,7 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
         return el()
             .size(w, h)
             .radius(15.)
-            .fill(t["muted"])
+            .fill(t.muted)
             .center()
             .child(hint(t, "正在加载推荐…"));
     }
@@ -25,7 +26,7 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
         &x.cover
     };
     let bg = image(s, t, &format!("feature-{}", x.id), url, w, h, 15.);
-    let dark = t["media-scrim"];
+    let dark = MEDIA.scrim;
     let mut hero = el()
         .size(w, h)
         .radius(15.)
@@ -47,7 +48,7 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
                 ),
         );
     let pad = if l.narrow { 19. } else { (w * 0.045).min(54.) };
-    let fg = t["media-text"];
+    let fg = MEDIA.text;
     let xw = if l.narrow { w - 2. * pad } else { w * 0.45 };
     let size = if l.narrow {
         24.
@@ -70,9 +71,9 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
             .gap(8.)
             .center()
             .radius(8.)
-            .fill(t["media-action"])
-            .child(icon(&PLAY, 15.).color(t["media-ink"]))
-            .child(label("查看详情", 14., 640., t["media-ink"])),
+            .fill(MEDIA.text)
+            .child(icon(&PLAY, 15.).color(MEDIA.ink))
+            .child(label("查看详情", 14., 640., MEDIA.ink)),
         t,
         "hero-detail",
         &x.title,
@@ -87,8 +88,8 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
                 .center()
                 .gap(8.)
                 .radius(8.)
-                .fill(t["media-text"].alpha(0.22))
-                .hover(t["media-text"].alpha(0.32))
+                .fill(MEDIA.text.alpha(0.22))
+                .hover(MEDIA.text.alpha(0.32))
                 .child(icon(if watch { &SAVED } else { &SAVE }, 16.).color(fg))
                 .child(label(if watch { "已追剧" } else { "追剧" }, 14., 560., fg)),
             t,
@@ -112,7 +113,7 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
                 .join("   ·   "),
             14.,
             480.,
-            t["media-dim"],
+            MEDIA.text.alpha(0.85),
             xw,
         ))
         .child(actions);
@@ -144,8 +145,8 @@ fn hero(s: &S, t: T, l: &Layout) -> El {
             row()
                 .size(32., 32.)
                 .radius(16.)
-                .fill(t["media-chip"])
-                .hover(t["media-lower"])
+                .fill(MEDIA.chip)
+                .hover(MEDIA.lower)
                 .center()
                 .child(icon(g, 16.).color(fg)),
             t,
@@ -211,7 +212,7 @@ pub(super) fn view(s: &S, t: T, l: &Layout) -> El {
             .w(width)
             .gap(6.)
             .radius(12.)
-            .border(1., t["border"])
+            .border(1., t.border)
             .padding(13.)
             .child(role(
                 row()
@@ -219,9 +220,9 @@ pub(super) fn view(s: &S, t: T, l: &Layout) -> El {
                     .h(31.)
                     .px(3.)
                     .center_y()
-                    .child(label(title, 16., 650., t["foreground"]))
+                    .child(label(title, 16., 650., t.foreground))
                     .child(space())
-                    .child(icon(&RIGHT, 16.).color(t["muted-foreground"])),
+                    .child(icon(&RIGHT, 16.).color(t.muted_foreground)),
                 t,
                 format!("chart-{n}"),
                 title,

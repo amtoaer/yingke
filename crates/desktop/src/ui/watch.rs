@@ -5,7 +5,7 @@ use super::{S, T, btn, button, chip, clip, episodes, hint, label, line, role, ru
 use crate::{
     icons::{CROSS, EXTERNAL, GEAR, KEYS, NEXT, PLAY, SAVE, SAVED},
     playback::{Panel, STICKER_SIZE},
-    theme,
+    theme::{self, MEDIA},
 };
 use rune::{
     DoubleTapRecognizer, El, RecognizerOutput, ScrollSpec, SurfaceFit, TapRecognizer, Tx, col, el,
@@ -21,7 +21,7 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
         .w(inner)
         .center_y()
         .gap(7.)
-        .child(line(&x.title, 19., 660., t["foreground"], inner - 86.))
+        .child(line(&x.title, 19., 660., t.foreground, inner - 86.))
         .child(space())
         .child(btn(
             t,
@@ -62,7 +62,7 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
         } else {
             &x.intro
         };
-        contents = contents.child(label(info, 14., 450., t["foreground"]).w(inner).wrap());
+        contents = contents.child(label(info, 14., 450., t.foreground).w(inner).wrap());
         for idx in episodes::range(x.episodes.len(), s.block) {
             let e = &x.episodes[idx];
             let key = x.id.clone();
@@ -71,7 +71,7 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
                     format!("{}   {}", e.number(idx), e.title),
                     13.,
                     480.,
-                    t["muted-foreground"],
+                    t.muted_foreground,
                     inner,
                 ),
                 t,
@@ -109,7 +109,7 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
         .px(pad)
         .py(if narrow { 9. } else { 21. })
         .gap(if narrow { 8. } else { 15. })
-        .fill(t["sidebar"]);
+        .fill(t.sidebar);
     if h > 270. {
         b = b.child(header)
     }
@@ -127,13 +127,13 @@ fn side_panel(s: &S, t: T, w: f32, h: f32, x: &Show, narrow: bool) -> El {
     }
     b
 }
-fn overlay(mut video: El, s: &S, t: T) -> El {
+fn overlay(mut video: El, s: &S) -> El {
     let p = &s.player;
     let cfg = s.settings();
     if !cfg.comments || p.clock.ended || p.clock.failed.is_some() {
         return video;
     }
-    let text = |value: &str| label(value, 18., 580., t["media-text"].alpha(cfg.opacity));
+    let text = |value: &str| label(value, 18., 580., MEDIA.text.alpha(cfg.opacity));
     for line in &p.danmaku.visible {
         let c = &p.danmaku.items[line.index];
         let mut chip = row()
@@ -144,7 +144,7 @@ fn overlay(mut video: El, s: &S, t: T) -> El {
             .px(8.)
             .center()
             .radius(5.)
-            .fill(t["media-chip"]);
+            .fill(MEDIA.chip);
         let mut start = 0;
         for (range, img) in &c.stickers {
             if start < range.start {
@@ -187,7 +187,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
     let mut body = el()
         .size(w, h)
         .key("stage")
-        .fill(t["player-bg"])
+        .fill(MEDIA.background)
         .clip_rounded(0.)
         .on_pointer_move_local(|s: &mut S, _, _| s.player.show());
     if let Some(worker) = &p.worker
@@ -220,7 +220,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
     }
     let detached = p.detached();
     if !detached {
-        body = overlay(body, s, t)
+        body = overlay(body, s)
     }
     let gestures = el()
         .key(format!("stage-input-{}", c.id))
@@ -266,7 +266,7 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
             .size(w, h)
             .center()
             .gap(13.)
-            .child(label(clip(msg, 44), 15., 540., t["player-fg"]));
+            .child(label(clip(msg, 44), 15., 540., MEDIA.text));
         if c.ended || c.failed.is_some() {
             let mut choices = row().gap(9.).child(button(
                 t,
@@ -318,12 +318,12 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
     }
     let mut root = if narrow { col() } else { row() }
         .size(width, height)
-        .fill(t["player-bg"])
+        .fill(MEDIA.background)
         .child(body);
     if show {
         root = root.child(side_panel(
             s,
-            theme::pair(t, true),
+            theme::palette(s.settings(), true),
             if narrow { width } else { side },
             if narrow { below } else { height },
             x,

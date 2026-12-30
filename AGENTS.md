@@ -42,7 +42,7 @@
 - [net.rs](crates/desktop/src/net.rs) runs Tokio on a dedicated thread. Deliver updates through the existing channels and Rune waker. Keep blocking work off the UI and async executor. Use the existing workers or `spawn_blocking` as appropriate.
 - Give each task an owner. Cancel obsolete work and independently check request IDs and playback sessions before applying results. Dropping a Tokio join handle leaves the task running.
 - Each playback worker belongs to one session. Preserve IPC session checks, worker teardown, and frame ownership through Rune's release callback in [bridge.rs](crates/desktop/src/bridge.rs).
-- Keep progress, video, and timed comment updates local to the affected view. Reuse stable layout and caches. Draw colors from [theme tokens](assets/themes.json) so every palette remains usable.
+- Keep progress, video, and timed comment updates local to the affected view. Reuse stable layout and caches. Draw colors from [theme tokens](crates/desktop/src/theme.rs) so every palette remains usable.
 
 ## Protocol and data compatibility
 

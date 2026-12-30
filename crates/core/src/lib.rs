@@ -1,8 +1,10 @@
 //! Shared model, durable identity, playback state machine and private wire protocol.
 pub mod ipc;
 mod library;
+mod theme;
 pub use library::*;
 use serde::{Deserialize, Serialize};
+pub use theme::{ColorTheme, ThemeMode};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Person {
@@ -159,8 +161,9 @@ impl Progress {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
-    pub theme: String,
-    pub follow_system: bool,
+    pub theme_mode: ThemeMode,
+    pub light_theme: ColorTheme,
+    pub dark_theme: ColorTheme,
     pub auto_next: bool,
     pub resume: bool,
     pub volume: f64,
@@ -177,8 +180,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "slate".into(),
-            follow_system: true,
+            theme_mode: ThemeMode::System,
+            light_theme: ColorTheme::RosePineDawn,
+            dark_theme: ColorTheme::RosePineMoon,
             auto_next: true,
             resume: true,
             volume: 55.,

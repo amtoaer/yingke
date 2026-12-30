@@ -1,9 +1,6 @@
 use super::{Layout, R, S, T, button, chip, hint, label, role, rule, space, sub};
-use crate::{
-    icons::{APPEARANCE, CHECK, KEYS},
-    theme,
-};
-use rune::{El, col, el, icon, row};
+use crate::icons::{APPEARANCE, KEYS};
+use rune::{El, col, el, row};
 use yingke_core::{Settings, ipc::Decoder};
 
 pub(super) const HELP: [(&str, &str); 13] = [
@@ -25,123 +22,26 @@ fn switch(t: T, name: &str, on: bool, toggle: impl Fn(&mut Settings) + 'static, 
     let inner = el()
         .size(36., 21.)
         .radius(11.)
-        .fill(if on { t["primary"] } else { t["input"] })
+        .fill(if on { t.primary } else { t.border })
         .child(
             el().absolute(if on { 17.5 } else { 2.5 }, 2.5)
                 .size(16., 16.)
                 .radius(8.)
-                .fill(if on {
-                    t["primary-foreground"]
-                } else {
-                    t["surface"]
-                }),
+                .fill(if on { t.primary_foreground } else { t.surface }),
         );
     let b = row()
         .size(w, 47.)
         .px(11.)
         .center_y()
         .radius(8.)
-        .hover(t["muted"])
-        .child(label(name, 14., 520., t["foreground"]))
+        .hover(t.muted)
+        .child(label(name, 14., 520., t.foreground))
         .child(space())
         .child(inner);
     role(b, t, name, name, move |s, _| {
         toggle(&mut s.lib.settings);
         s.persist()
     })
-}
-fn themes(s: &S, t: T, l: &Layout) -> El {
-    let n = if l.w > 770. { 4 } else { 2 };
-    let w = (l.w + l.gap) / n as f32 - l.gap;
-    let mut out = col()
-        .w(l.w)
-        .gap(18.)
-        .child(switch(
-            t,
-            "跟随系统明暗",
-            s.settings().follow_system,
-            |a| a.follow_system = !a.follow_system,
-            l.w,
-        ))
-        .child(
-            hint(t, "启用后，所选配色会随系统切换到对应的浅色或深色版本。")
-                .w(l.w)
-                .wrap(),
-        );
-    for chunk in theme::THEMES.chunks(n) {
-        let mut lane = row().w(l.w).gap(l.gap);
-        for a in chunk {
-            let active = a.id == t.id;
-            let pad = 10.;
-            let width = w - 2. * pad;
-            let mut side = col()
-                .size(width * 0.25, 101.)
-                .padding(7.)
-                .gap(8.)
-                .fill(a["sidebar"])
-                .child(el().size(13., 13.).radius(4.).fill(a["primary"]));
-            for i in 0..4 {
-                side = side.child(
-                    el().w_full()
-                        .h(if i == 0 { 11. } else { 5. })
-                        .radius(3.)
-                        .fill(if i == 0 { a["selected"] } else { a["border"] }),
-                )
-            }
-            let mut pics = row().gap(5.);
-            for _ in 0..3 {
-                pics = pics.child(
-                    el().size(((width * 0.75 - 30.) / 3.).max(10.), 28.)
-                        .radius(4.)
-                        .fill(a["muted"]),
-                )
-            }
-            let preview = row()
-                .size(width, 101.)
-                .border(1., a["border"])
-                .radius(7.)
-                .clip_rounded(7.)
-                .fill(a["background"])
-                .child(side)
-                .child(
-                    col()
-                        .size(width * 0.75, 101.)
-                        .padding(10.)
-                        .gap(9.)
-                        .child(el().w(width * 0.32).h(6.).radius(3.).fill(a["foreground"]))
-                        .child(el().w(width * 0.56).h(4.).radius(2.).fill(a["border"]))
-                        .child(el().size(39., 14.).radius(4.).fill(a["primary"]))
-                        .child(pics),
-                );
-            let mut title = row()
-                .w(width)
-                .center_y()
-                .child(label(&a.name, 14., 610., t["foreground"]))
-                .child(space());
-            if active {
-                title = title.child(icon(&CHECK, 17.).color(t["success"]))
-            }
-            let b = col()
-                .w(w)
-                .padding(pad)
-                .radius(12.)
-                .gap(11.)
-                .border(
-                    if active { 2. } else { 1. },
-                    if active { t["primary"] } else { t["border"] },
-                )
-                .hover_border(t["ring"])
-                .child(preview)
-                .child(title);
-            lane = lane.child(role(b, t, &a.id, &a.name, move |s, _| {
-                s.lib.settings.theme = a.id.clone();
-                s.lib.settings.follow_system = false;
-                s.persist()
-            }))
-        }
-        out = out.child(lane)
-    }
-    out
 }
 fn choices(
     t: T,
@@ -168,7 +68,7 @@ fn choices(
         .size(w, 46.)
         .px(10.)
         .center_y()
-        .child(label(name, 14., 480., t["foreground"]))
+        .child(label(name, 14., 480., t.foreground))
         .child(space())
         .child(list)
 }
@@ -183,9 +83,6 @@ pub(super) fn decoder_choice(t: T, selected: Decoder, decoder: Decoder) -> El {
 }
 
 pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
-    if s.route == R::Themes {
-        return themes(s, t, l);
-    }
     if s.route == R::Keys {
         let mut keys = col().w(l.w).gap(7.);
         for (name, key) in HELP {
@@ -195,7 +92,7 @@ pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
                         .h(35.)
                         .w(l.w)
                         .center_y()
-                        .child(label(name, 14., 480., t["foreground"]))
+                        .child(label(name, 14., 480., t.foreground))
                         .child(space())
                         .child(
                             row()
@@ -203,9 +100,9 @@ pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
                                 .px(10.)
                                 .center()
                                 .radius(6.)
-                                .border(1., t["input"])
-                                .fill(t["sidebar"])
-                                .child(label(key, 13., 550., t["foreground"])),
+                                .border(1., t.border)
+                                .fill(t.sidebar)
+                                .child(label(key, 13., 550., t.foreground)),
                         ),
                 )
                 .child(rule(t));

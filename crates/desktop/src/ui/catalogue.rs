@@ -3,9 +3,12 @@ mod home;
 
 use super::{
     Layout, R, S, T, btn, button, chip, clip, heading, hint, image, label, line, preferences, role,
-    rule, space, sub,
+    rule, space, sub, themes,
 };
-use crate::icons::{CROSS, EXPLORE, LEFT, PLAY, RIGHT, SAVE, SAVED};
+use crate::{
+    icons::{CROSS, EXPLORE, LEFT, PLAY, RIGHT, SAVE, SAVED},
+    theme::{MEDIA, readable},
+};
 use rune::{El, col, el, icon, row};
 use std::{borrow::Borrow, collections::HashSet};
 use yingke_core::{Person, Show, timestamp};
@@ -34,8 +37,8 @@ fn progress_bar(s: &S, t: T, id: &str, w: f32) -> El {
     let ratio = s.lib.history.get(id).map_or(0., |p| p.fraction() as f32);
     el().size(w, 4.)
         .radius(2.)
-        .fill(t["track"])
-        .child(el().size(w * ratio, 4.).radius(2.).fill(t["progress"]))
+        .fill(t.border)
+        .child(el().size(w * ratio, 4.).radius(2.).fill(t.primary))
 }
 fn poster(s: &S, t: T, x: &Show, w: f32, key: &str) -> El {
     let h = w / 0.706;
@@ -48,9 +51,9 @@ fn poster(s: &S, t: T, x: &Show, w: f32, key: &str) -> El {
                     .h(21.)
                     .px(7.)
                     .radius(5.)
-                    .fill(t["media-chip"])
+                    .fill(MEDIA.chip)
                     .center()
-                    .child(label(tag, 11., 550., t["media-text"])),
+                    .child(label(tag, 11., 550., MEDIA.text)),
             ),
         );
     }
@@ -63,10 +66,10 @@ fn poster(s: &S, t: T, x: &Show, w: f32, key: &str) -> El {
             &x.title,
             if w < 120. { 13. } else { 15. },
             620.,
-            t["foreground"],
+            t.foreground,
             w,
         ))
-        .child(line(meta(x), 12.5, 450., t["muted-foreground"], w));
+        .child(line(meta(x), 12.5, 450., t.muted_foreground, w));
     if s.lib.history.contains_key(&x.id) {
         card = card.child(progress_bar(s, t, &x.id, w));
     }
@@ -127,17 +130,17 @@ fn rank_card(s: &S, t: T, x: &Show, n: usize, w: f32, k: &str) -> El {
     let mut content = col()
         .w((w - 128.).max(92.))
         .gap(7.)
-        .child(line(&x.title, 15., 620., t["foreground"], w - 128.))
-        .child(line(meta(x), 13., 430., t["muted-foreground"], w - 128.));
+        .child(line(&x.title, 15., 620., t.foreground, w - 128.))
+        .child(line(meta(x), 13., 430., t.muted_foreground, w - 128.));
     if !x.metric.is_empty() && x.metric != meta(x) {
-        content = content.child(label(&x.metric, 12., 550., t["success"]));
+        content = content.child(label(&x.metric, 12., 550., t.success));
     }
     let b = row()
         .size(w, 105.)
         .center_y()
         .gap(12.)
         .radius(9.)
-        .hover(t["muted"])
+        .hover(t.muted)
         .px(6.)
         .child(
             label(
@@ -145,9 +148,9 @@ fn rank_card(s: &S, t: T, x: &Show, n: usize, w: f32, k: &str) -> El {
                 16.,
                 660.,
                 if n <= 3 {
-                    t["top-rank"]
+                    readable(t.primary, t.background)
                 } else {
-                    t["muted-foreground"]
+                    t.muted_foreground
                 },
             )
             .w(25.),
@@ -162,7 +165,7 @@ fn empty(s: &S, t: T, l: &Layout, title: &str, msg: &str) -> El {
         .h((l.h - 118.).clamp(195., 448.))
         .center()
         .gap(14.)
-        .child(icon(&EXPLORE, 31.).color(t["muted-foreground"]))
+        .child(icon(&EXPLORE, 31.).color(t.muted_foreground))
         .child(sub(
             t,
             if s.loading {
@@ -306,7 +309,7 @@ fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
         .gap(7.)
         .radius(9.)
         .py(8.)
-        .hover(t["muted"])
+        .hover(t.muted)
         .child(image(
             s,
             t,
@@ -317,7 +320,7 @@ fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
             d / 2.,
         ))
         .child(
-            label(&a.name, 14., 590., t["foreground"])
+            label(&a.name, 14., 590., t.foreground)
                 .max_w(w)
                 .max_lines(1)
                 .ellipsis("…"),
@@ -397,7 +400,7 @@ fn history(s: &S, t: T, l: &Layout) -> El {
         let details = col()
             .gap(11.)
             .w(w)
-            .child(line(&x.title, 16., 630., t["foreground"], w))
+            .child(line(&x.title, 16., 630., t.foreground, w))
             .child(hint(t, format!("第 {} 集  ·  {status}", p.index + 1)))
             .child(progress_bar(s, t, &id, w));
         let main = role(
@@ -536,7 +539,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         R::Saved => "我的追剧",
         R::History => "观看历史",
         R::Settings => "设置",
-        R::Themes => "外观主题",
+        R::Themes => return themes::view(s, t, l),
         R::Keys => "快捷键",
         R::Search(..) => "搜索结果",
         _ => "",
@@ -548,7 +551,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
                 format!("“{q}”"),
                 15.,
                 520.,
-                t["muted-foreground"],
+                t.muted_foreground,
                 l.w - 138.,
             ))
         }
@@ -573,9 +576,9 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
                 .py(9.)
                 .gap(12.)
                 .radius(9.)
-                .fill(t["muted"])
+                .fill(t.muted)
                 .center_y()
-                .child(label(e, 13., 500., t["danger"]).w(l.w - 116.).wrap())
+                .child(label(e, 13., 500., t.danger).w(l.w - 116.).wrap())
                 .child(space())
                 .child(chip(t, "retry", "重试", false, |s, _| s.reload(true))),
         )
@@ -591,7 +594,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         R::Stars(filter, _) => stars(s, t, l, *filter),
         R::History => history(s, t, l),
         R::Detail(id) => detail::view(s, t, l, id),
-        R::Themes | R::Settings | R::Keys => preferences::page(s, t, l),
+        R::Settings | R::Keys => preferences::page(s, t, l),
         _ => gallery(s, t, l),
     })
 }

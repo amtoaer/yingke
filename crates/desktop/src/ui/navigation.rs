@@ -1,12 +1,10 @@
-use super::{R, S, T, btn, chip, clip, hint, image, label, line, role, rule, space};
-use crate::{
-    icons::{
-        APPEARANCE, CHART, CROSS, EXPLORE, FULL, GEAR, GRID, HISTORY, KEYS, LEFT, LOGO, MOON,
-        RESTORE, RIGHT, SAVE, SEARCH, SIDE, STARS, SUN,
-    },
-    theme,
+use super::{Layout, R, S, T, btn, chip, clip, hint, image, label, line, role, rule, space};
+use crate::icons::{
+    APPEARANCE, CHART, CROSS, EXPLORE, FULL, GEAR, GRID, HISTORY, KEYS, LEFT, LOGO, MOON, RESTORE,
+    RIGHT, SAVE, SEARCH, SIDE, STARS, SUN,
 };
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text_input, tok::TextStyle};
+use yingke_core::ThemeMode;
 use yingke_hongguo::{Category, Chart, People};
 
 fn mini(s: &S, t: T, id: &str, w: f32, k: &str) -> El {
@@ -31,7 +29,7 @@ fn mini(s: &S, t: T, id: &str, w: f32, k: &str) -> El {
         .px(9.)
         .gap(10.)
         .radius(8.)
-        .hover(t["accent"])
+        .hover(t.accent)
         .child(image(
             s,
             t,
@@ -44,8 +42,8 @@ fn mini(s: &S, t: T, id: &str, w: f32, k: &str) -> El {
         .child(
             col()
                 .gap(5.)
-                .child(label(title, 13., 560., t["sidebar-foreground"]))
-                .child(label(caption, 12., 420., t["muted-foreground"])),
+                .child(label(title, 13., 560., t.foreground))
+                .child(label(caption, 12., 420., t.muted_foreground)),
         );
     let key = item.id.clone();
     role(body, t, k, &item.title, move |s, _| s.resume(&key))
@@ -62,25 +60,20 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             el().size(32., 32.)
                 .radius(9.)
                 .center()
-                .fill(t["primary"])
-                .child(icon(&LOGO, 19.).color(t["primary-foreground"])),
+                .fill(t.primary)
+                .child(icon(&LOGO, 19.).color(t.primary_foreground)),
         );
     if !small {
-        header = header.child(label("映刻", 20., 720., t["sidebar-foreground"]))
+        header = header.child(label("映刻", 20., 720., t.foreground))
     }
-    let mut side = col()
-        .size(sw - 1., h)
-        .fill(t["sidebar"])
-        .px(12.)
-        .child(role(header, t, "logo", "映刻首页", |s, _| {
-            s.go(R::Home)
-        }));
+    let mut side = col().size(sw - 1., h).fill(t.sidebar).px(12.).child(role(
+        header,
+        t,
+        "logo",
+        "映刻首页",
+        |s, _| s.go(R::Home),
+    ));
     let mk = |name: &'static str, g: &'static Icon, to: R, active: bool| {
-        let c = if active {
-            t["selected-foreground"]
-        } else {
-            t["sidebar-foreground"]
-        };
         let mut b = row()
             .w(nw)
             .h(39.)
@@ -89,15 +82,20 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             .radius(8.)
             .px(if small { 13. } else { 12. });
         if active {
-            b = b.fill(t["selected"])
+            b = b.fill(t.selected)
         } else {
-            b = b.hover(t["accent"])
+            b = b.hover(t.accent)
         }
-        b = b.child(icon(g, 18.).color(c));
+        b = b.child(icon(g, 18.).color(t.foreground));
         if small {
             b = b.help(name)
         } else {
-            b = b.child(label(name, 14., if active { 650. } else { 510. }, c));
+            b = b.child(label(
+                name,
+                14.,
+                if active { 650. } else { 510. },
+                t.foreground,
+            ));
             if to == R::Saved && !s.lib.favorites.is_empty() {
                 b = b
                     .child(space())
@@ -106,7 +104,7 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             if to == R::Themes {
                 b = b
                     .child(space())
-                    .child(el().size(13., 13.).radius(7.).fill(t["primary"]))
+                    .child(el().size(13., 13.).radius(7.).fill(t.primary))
             }
         }
         role(b, t, name, name, move |s, _| s.go(to.clone()))
@@ -117,7 +115,7 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             .h(28.)
             .px(11.)
             .center_y()
-            .child(label(name, 12., 550., t["muted-foreground"]))
+            .child(label(name, 12., 550., t.muted_foreground))
     };
     if !small {
         nav = nav.child(title("探索"))
@@ -182,7 +180,7 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
     row()
         .size(sw, h)
         .child(side)
-        .child(el().w(1.).h(h).fill(t["border"]))
+        .child(el().w(1.).h(h).fill(t.border))
 }
 fn submit_draft(s: &mut S, tx: &mut Tx) {
     let draft = s.search.text.clone();
@@ -199,9 +197,9 @@ fn search_box(s: &S, t: T, width: f32) -> El {
             } else {
                 "搜索短剧"
             },
-            t["muted-foreground"],
+            t.muted_foreground,
         )
-        .color(t["foreground"])
+        .color(t.foreground)
         .grow(1.)
         .shrink()
         .h(36.)
@@ -222,16 +220,9 @@ fn search_box(s: &S, t: T, width: f32) -> El {
         .pl(12.)
         .pr(5.)
         .radius(10.)
-        .border(
-            1.,
-            if s.search.focused {
-                t["ring"]
-            } else {
-                t["input"]
-            },
-        )
-        .fill(t["sidebar"])
-        .child(icon(&SEARCH, 17.).color(t["muted-foreground"]))
+        .border(1., if s.search.focused { t.ring } else { t.border })
+        .fill(t.sidebar)
+        .child(icon(&SEARCH, 17.).color(t.muted_foreground))
         .child(input);
     if !s.search.text.is_empty() {
         b = b.child(
@@ -249,9 +240,9 @@ fn search_box(s: &S, t: T, width: f32) -> El {
                     .px(10.)
                     .center()
                     .radius(7.)
-                    .fill(t["primary"])
-                    .hover(t["primary"].alpha(0.87))
-                    .child(label("搜索", 13., 600., t["primary-foreground"])),
+                    .fill(t.primary)
+                    .hover(t.primary.alpha(0.87))
+                    .child(label("搜索", 13., 600., t.primary_foreground)),
                 t,
                 "submit",
                 "搜索",
@@ -265,14 +256,16 @@ fn search_box(s: &S, t: T, width: f32) -> El {
                 .px(6.)
                 .center()
                 .radius(5.)
-                .border(1., t["border"])
-                .fill(t["surface"])
-                .child(label("Ctrl K", 11., 500., t["muted-foreground"])),
+                .border(1., t.border)
+                .fill(t.surface)
+                .child(label("Ctrl K", 11., 500., t.muted_foreground)),
         );
     }
     b
 }
-pub(super) fn topbar(s: &S, t: T, width: f32, top: f32, pad: f32, query: f32, small: bool) -> El {
+pub(super) fn topbar(s: &S, t: T, l: &Layout, width: f32, top: f32, pad: f32, query: f32) -> El {
+    let small = l.narrow;
+    let dark = l.dark;
     let mut left =
         row()
             .center_y()
@@ -287,7 +280,7 @@ pub(super) fn topbar(s: &S, t: T, width: f32, top: f32, pad: f32, query: f32, sm
     if width > 520. {
         left = left
             .child(el().w(8.))
-            .child(el().w(1.).h(15.).fill(t["border"]))
+            .child(el().w(1.).h(15.).fill(t.border))
             .child(el().w(8.))
             .child(btn(t, "prev", &LEFT, "返回", |s, _| s.previous()))
             .child(btn(t, "next", &RIGHT, "前进", |s, _| s.next()));
@@ -301,16 +294,18 @@ pub(super) fn topbar(s: &S, t: T, width: f32, top: f32, pad: f32, query: f32, sm
             .child(btn(
                 t,
                 "dark",
-                if t.dark { &SUN } else { &MOON },
+                if dark { &SUN } else { &MOON },
                 "切换明暗",
                 move |s, _| {
-                    s.lib.settings.theme = theme::pair(t, !t.dark).id.clone();
-                    s.lib.settings.follow_system = false;
-                    s.persist()
+                    s.set_theme_mode(if dark {
+                        ThemeMode::Light
+                    } else {
+                        ThemeMode::Dark
+                    })
                 },
             ))
             .child(el().w(8.))
-            .child(el().w(1.).h(15.).fill(t["border"]))
+            .child(el().w(1.).h(15.).fill(t.border))
             .child(el().w(8.));
     }
     right = right.child(btn(
@@ -336,8 +331,8 @@ pub(super) fn recent_searches(s: &S, t: T, w: f32) -> El {
         .padding(9.)
         .gap(3.)
         .radius(11.)
-        .fill(t["popover"])
-        .border(1., t["border"]);
+        .fill(t.surface)
+        .border(1., t.border);
     let header = row()
         .w_full()
         .px(8.)
@@ -364,9 +359,9 @@ pub(super) fn recent_searches(s: &S, t: T, w: f32) -> El {
                         .center_y()
                         .gap(10.)
                         .radius(6.)
-                        .hover(t["muted"])
-                        .child(icon(&HISTORY, 15.).color(t["muted-foreground"]))
-                        .child(line(v, 14., 480., t["popover-foreground"], w - 100.)),
+                        .hover(t.muted)
+                        .child(icon(&HISTORY, 15.).color(t.muted_foreground))
+                        .child(line(v, 14., 480., t.foreground, w - 100.)),
                     t,
                     format!("q{n}"),
                     v,

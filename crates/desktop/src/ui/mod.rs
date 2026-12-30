@@ -2,11 +2,12 @@ mod catalogue;
 mod episodes;
 mod navigation;
 mod preferences;
+mod themes;
 mod watch;
 use crate::{
     icons::LOGO,
     state::{Route as R, State as S},
-    theme::{self, Theme},
+    theme::{self, MEDIA, Palette},
 };
 use navigation::{recent_searches, side, topbar};
 use rune::{
@@ -14,7 +15,7 @@ use rune::{
     tok::TextStyle,
 };
 
-type T = &'static Theme;
+type T = &'static Palette;
 fn label(s: impl AsRef<str>, n: f32, b: f32, c: Color) -> El {
     text(s.as_ref()).font(TextStyle::new(n, b)).color(c)
 }
@@ -33,7 +34,7 @@ fn space() -> El {
     el().grow(1.)
 }
 fn rule(t: T) -> El {
-    el().h(1.).w_full().fill(t["border"])
+    el().h(1.).w_full().fill(t.border)
 }
 fn role(
     e: El,
@@ -46,7 +47,7 @@ fn role(
         .role("button")
         .label(help)
         .cursor(Cursor::Pointer)
-        .focus_ring(2., 2., t["focus"])
+        .focus_ring(2., 2., t.ring)
         .press_scale(0.98)
         .on_press(act)
 }
@@ -62,9 +63,9 @@ fn btn(
             .size(34., 34.)
             .center()
             .radius(8.)
-            .hover(t["accent"])
+            .hover(t.accent)
             .help(help)
-            .child(icon(g, 18.).color(t["foreground"])),
+            .child(icon(g, 18.).color(t.foreground)),
         t,
         id,
         help,
@@ -80,17 +81,15 @@ fn button(
     act: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
     let c = if primary {
-        t["primary-foreground"]
+        t.primary_foreground
     } else {
-        t["foreground"]
+        t.foreground
     };
     let mut b = row().h(37.).gap(7.).center().px(14.).radius(8.);
     b = if primary {
-        b.fill(t["primary"]).hover(t["primary"].alpha(0.87))
+        b.fill(t.primary).hover(t.primary.alpha(0.87))
     } else {
-        b.border(1., t["input"])
-            .fill(t["surface"])
-            .hover(t["muted"])
+        b.border(1., t.border).fill(t.surface).hover(t.muted)
     };
     if let Some(g) = g {
         b = b.child(icon(g, 16.).color(c));
@@ -106,9 +105,9 @@ fn chip(
 ) -> El {
     let b = row().h(33.).px(11.).center().radius(7.);
     let b = if on {
-        b.fill(t["primary"])
+        b.fill(t.primary)
     } else {
-        b.hover(t["muted"])
+        b.hover(t.muted)
     };
     role(
         b.child(label(
@@ -116,9 +115,9 @@ fn chip(
             13.,
             if on { 620. } else { 470. },
             if on {
-                t["primary-foreground"]
+                t.primary_foreground
             } else {
-                t["muted-foreground"]
+                t.muted_foreground
             },
         )),
         t,
@@ -128,22 +127,22 @@ fn chip(
     )
 }
 fn heading(t: T, s: &str) -> El {
-    label(s, 24., 670., t["foreground"])
+    label(s, 24., 670., t.foreground)
 }
 fn sub(t: T, s: &str) -> El {
-    label(s, 19., 650., t["foreground"])
+    label(s, 19., 650., t.foreground)
 }
 fn hint(t: T, s: impl AsRef<str>) -> El {
-    label(s, 13., 440., t["muted-foreground"])
+    label(s, 13., 440., t.muted_foreground)
 }
 fn image(s: &S, t: T, k: &str, url: &str, w: f32, h: f32, r: f32) -> El {
-    let mut part = el().size(w, h).radius(r).fill(t["muted"]);
+    let mut part = el().size(w, h).radius(r).fill(t.muted);
     if let Some(img) = s.net.as_ref().and_then(|n| n.images.peek(url)) {
         part = part.pixels_fit(img.pixels(), SurfaceFit::Fill)
     } else {
         part = part
             .center()
-            .child(icon(&LOGO, (w * 0.35).min(40.)).color(t["muted-foreground"].alpha(0.5)));
+            .child(icon(&LOGO, (w * 0.35).min(40.)).color(t.muted_foreground.alpha(0.5)));
     }
     if url.is_empty() {
         return part;
@@ -163,6 +162,7 @@ struct Layout {
     cols: usize,
     gap: f32,
     narrow: bool,
+    dark: bool,
 }
 impl Layout {
     fn unit(&self) -> f32 {
@@ -172,8 +172,9 @@ impl Layout {
 pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let (w, h) = cx.window_size();
     s.full.set(cx.is_full_screen());
-    let t = theme::choose(s.settings(), cx.system_dark());
-    let mut root = el().size(w, h).fill(t["background"]);
+    let dark = s.settings().theme_mode.is_dark(cx.system_dark());
+    let t = theme::palette(s.settings(), dark);
+    let mut root = el().size(w, h).fill(t.background);
     if s.route == R::Player {
         root = root.child(watch::view(s, t, w, h, cx.double_click_interval()))
     } else {
@@ -231,6 +232,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
                 19.
             },
             narrow,
+            dark,
         };
         let body = catalogue::body(s, t, &l);
         let scroll = col()
@@ -248,7 +250,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         layout = layout.child(
             col()
                 .size(avail, h)
-                .child(topbar(s, t, avail, top, pad, query, narrow))
+                .child(topbar(s, t, &l, avail, top, pad, query))
                 .child(scroll),
         );
         root = root.child(layout);
@@ -271,7 +273,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
                     el().key("scrim")
                         .absolute(0., 0.)
                         .size(w, h)
-                        .fill(t["scrim"])
+                        .fill(MEDIA.scrim.alpha(0.44))
                         .on_press(|s: &mut S| s.drawer = false),
                 )
                 .child(side(s, t, 215., h, top).absolute(0., 0.))
@@ -285,8 +287,8 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
 
 fn toast(t: T, msg: &str, w: f32, y: f32) -> El {
     row().absolute(0., y.max(10.)).w(w).center().child(
-        row().px(18.).py(11.).radius(10.).fill(t["toast-bg"]).child(
-            label(msg, 14., 550., t["toast-text"])
+        row().px(18.).py(11.).radius(10.).fill(t.foreground).child(
+            label(msg, 14., 550., t.background)
                 .max_w((w - 50.).max(1.))
                 .max_lines(1)
                 .ellipsis("…"),

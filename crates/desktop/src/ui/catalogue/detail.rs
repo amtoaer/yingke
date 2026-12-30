@@ -22,15 +22,10 @@ pub(super) fn view(s: &S, t: T, l: &Layout, id: &str) -> El {
         .w(w)
         .gap(if small { 10. } else { 15. })
         .child(
-            label(
-                &x.title,
-                if small { 21. } else { 28. },
-                680.,
-                t["foreground"],
-            )
-            .w(w)
-            .wrap()
-            .max_lines(2),
+            label(&x.title, if small { 21. } else { 28. }, 680., t.foreground)
+                .w(w)
+                .wrap()
+                .max_lines(2),
         )
         .child(line(
             format!(
@@ -44,14 +39,14 @@ pub(super) fn view(s: &S, t: T, l: &Layout, id: &str) -> El {
             ),
             13.,
             480.,
-            t["muted-foreground"],
+            t.muted_foreground,
             w,
         ));
     let add_intro = |parent: El| {
         if x.intro.is_empty() {
             return parent;
         }
-        let info = label(&x.intro, 14., 450., t["foreground"])
+        let info = label(&x.intro, 14., 450., t.foreground)
             .font(TextStyle::new(14., 450.).lh(25.))
             .w(if small { l.w } else { w })
             .wrap()

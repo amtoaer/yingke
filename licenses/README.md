@@ -7,6 +7,7 @@
 - 可选的 ByteVC2 转码组件使用 x264 和带补丁的 FFmpeg。组件包和对应源码包由 `cargo xtask bytevc2` 独立生成。分发时请一并提供对应源码、补丁和本目录许可声明。
 
 - Rune 取自 [anomalyco/rune](https://github.com/anomalyco/rune/tree/4acf278793a62a985f4f877817874e1dc82eda8f)，保留 MIT、字体和上游第三方声明。界面图标源文件位于 `crates/desktop/src/icons.rs`。
+- 19 套界面配色取自 [Lyrune v1.12.1](https://github.com/amtoaer/lyrune/blob/ee286b32d4d2058180688a1e876ca9fae552fc4a/crates/lyrune/src/design.rs)，针对映刻的文字对比度和视频控件做了调整。
 - Wayland 代理基于 [Mutsumi](https://github.com/MutsumiUniverse/Mutsumi/tree/c5b270909d76e56168c9d20b19a3c1982627ac05/src/video/mpv/proxy) 的 MIT 代码，在本项目中修改了帧队列、回收、回调和 Rune 对接。相关路线参考 [Tsukimi](https://github.com/tsukinaha/tsukimi)。没有改写 Rune 上游源码。
 - 播放进程通过 libmpv2-sys 动态调用系统 [libmpv](https://github.com/mpv-player/mpv)，运行库、解码器及其驱动由当地系统提供。具体许可证取决于系统构建。在本机可通过 `pacman -Qi mpv` 查看包信息。
 - Rust 依赖的版本与来源锁定于 `Cargo.lock`。构建脚本根据 Cargo 元数据收集 Linux 目标的包索引和本地可获得的许可证文本，索引末列对应文本编号。标为 see source 的条目可到对应源包查看。

@@ -14,7 +14,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-use yingke_core::{Settings, Show};
+use yingke_core::{Settings, Show, ThemeMode};
 use yingke_hongguo::Page;
 use yingke_store::{Library, Store, Write};
 
@@ -40,6 +40,7 @@ pub struct State {
     pub recent_open: bool,
     pub drawer: bool,
     pub compact: bool,
+    pub editing_dark_theme: Option<bool>,
     pub delete_all: bool,
     pub banner: usize,
     pub batch: usize,
@@ -91,6 +92,7 @@ impl State {
             recent_open: false,
             drawer: false,
             compact: false,
+            editing_dark_theme: None,
             delete_all: false,
             banner: 0,
             batch: 0,
@@ -123,6 +125,11 @@ impl State {
     }
     pub fn settings(&self) -> &Settings {
         &self.lib.settings
+    }
+    pub fn set_theme_mode(&mut self, mode: ThemeMode) {
+        self.lib.settings.theme_mode = mode;
+        self.editing_dark_theme = None;
+        self.persist();
     }
     pub fn persist(&self) {
         let _ = self
@@ -327,6 +334,41 @@ mod tests {
         assert!(s.store.flush().unwrap());
     }
 
+    #[test]
+    fn independent_theme_choices_survive_mode_changes_and_restart() {
+        use rune::{Env, Runtime};
+        use yingke_core::ColorTheme;
+
+        let (dir, mut s) = test_state("themes");
+        s.go(Route::Themes);
+        let mut rt = Runtime::new(s, crate::ui::view, (1280., 800.), Env::new(false, 1.));
+        rt.frame(0.);
+        let click = |rt: &mut Runtime<State>, key: &str| {
+            let (x, y) = rt.find(key).unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(0.);
+        };
+        click(&mut rt, "Everforest Dark");
+        click(&mut rt, "深色配色");
+        click(&mut rt, "Catppuccin Latte");
+        assert_eq!(rt.state.settings().theme_mode, ThemeMode::System);
+        assert_eq!(rt.state.settings().light_theme, ColorTheme::EverforestDark);
+        assert_eq!(rt.state.settings().dark_theme, ColorTheme::CatppuccinLatte);
+        click(&mut rt, "浅色");
+        click(&mut rt, "跟随系统");
+        rt.set_system_dark(true);
+        rt.frame(0.);
+        click(&mut rt, "Catppuccin Frappé");
+        click(&mut rt, "dark");
+        assert_eq!(rt.state.settings().theme_mode, ThemeMode::Light);
+        drop(rt);
+
+        let (_store, lib) = Store::start(&dir.path().join("library.db")).unwrap();
+        assert_eq!(lib.settings.theme_mode, ThemeMode::Light);
+        assert_eq!(lib.settings.light_theme, ColorTheme::EverforestDark);
+        assert_eq!(lib.settings.dark_theme, ColorTheme::CatppuccinFrappe);
+    }
     #[test]
     fn double_click_toggles_full_screen_without_changing_playback() {
         use rune::{Env, Runtime, el::FullScreenRequest};

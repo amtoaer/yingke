@@ -1,6 +1,7 @@
 use crate::{
     icons::{COMMENT, CROSS},
     playback::Panel,
+    theme::MEDIA,
     ui::{S, T, btn, button, chip, hint, label, preferences, space, sub},
 };
 use rune::{El, ScrollSpec, col, el, row};
@@ -58,7 +59,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
                         .center_y()
                         .child(hint(t, k))
                         .child(space())
-                        .child(label(v, 13., 510., t["foreground"])),
+                        .child(label(v, 13., 510., t.foreground)),
                 );
             }
             content = content.child(button(
@@ -86,7 +87,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
                         v,
                         13.,
                         510.,
-                        t["foreground"],
+                        t.foreground,
                     )))
             }
             ("快捷键", content)
@@ -205,7 +206,7 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
     el().absolute(0., 0.)
         .size(w, h)
         .key("cover-panel")
-        .fill(t["scrim"])
+        .fill(MEDIA.scrim.alpha(0.44))
         .on_background_press(|s: &mut S| s.player.panel = None)
         .child(
             col()
@@ -214,8 +215,8 @@ pub(super) fn view(s: &S, t: T, w: f32, h: f32, which: Panel) -> El {
                 .radius(13.)
                 .padding(16.)
                 .gap(13.)
-                .fill(t["popover"])
-                .border(1., t["border"])
+                .fill(t.surface)
+                .border(1., t.border)
                 .child(header)
                 .child(
                     col()
