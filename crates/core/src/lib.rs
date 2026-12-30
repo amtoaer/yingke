@@ -162,6 +162,8 @@ impl Progress {
 #[serde(default)]
 pub struct Settings {
     pub theme_mode: ThemeMode,
+    pub tray_icon_mode: ThemeMode,
+    pub sidebar_width_offset: f32,
     pub light_theme: ColorTheme,
     pub dark_theme: ColorTheme,
     pub auto_next: bool,
@@ -181,6 +183,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme_mode: ThemeMode::System,
+            tray_icon_mode: ThemeMode::System,
+            sidebar_width_offset: 0.,
             light_theme: ColorTheme::RosePineDawn,
             dark_theme: ColorTheme::RosePineMoon,
             auto_next: true,

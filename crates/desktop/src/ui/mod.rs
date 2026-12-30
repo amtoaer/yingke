@@ -180,16 +180,21 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         root = root.child(watch::view(s, t, w, h, cx.double_click_interval()))
     } else {
         let narrow = w <= 760.;
-        let sw = if narrow {
-            0.
-        } else if s.compact || w <= 900. {
-            68.
-        } else if w <= 1040. {
+        let base = if w <= 1040. {
             180.
         } else if w <= 1220. {
             192.
         } else {
             218.
+        };
+        let sw = if narrow {
+            0.
+        } else if s.compact || w <= 900. {
+            68.
+        } else {
+            s.sidebar_drag.unwrap_or_else(|| {
+                navigation::clamp_sidebar_width(base + s.settings().sidebar_width_offset)
+            })
         };
         let top = if w > 1220. {
             70.
@@ -255,6 +260,9 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
                 .child(scroll),
         );
         root = root.child(layout);
+        if sw >= 180. {
+            root = root.child(navigation::divider(t, sw, h, base));
+        }
         if s.recent_open {
             root = root
                 .child(

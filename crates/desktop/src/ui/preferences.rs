@@ -1,7 +1,7 @@
 use super::{Layout, R, S, T, button, chip, hint, label, role, rule, space, sub};
-use crate::icons::{APPEARANCE, KEYS};
-use rune::{El, col, el, row};
-use yingke_core::{Settings, ipc::Decoder};
+use crate::icons::{APPEARANCE, KEYS, LOGO};
+use rune::{Color, El, col, el, icon, row};
+use yingke_core::{Settings, ThemeMode, ipc::Decoder};
 
 pub(super) const HELP: [(&str, &str); 16] = [
     ("搜索短剧", "Ctrl K"),
@@ -85,6 +85,53 @@ pub(super) fn decoder_choice(t: T, selected: Decoder, decoder: Decoder) -> El {
     )
 }
 
+fn tray_icons(t: T, selected: ThemeMode) -> El {
+    let mut choices = row().gap(6.);
+    for (mode, title) in [
+        (ThemeMode::System, "跟随系统"),
+        (ThemeMode::Light, "亮色"),
+        (ThemeMode::Dark, "暗色"),
+    ] {
+        let active = mode == selected;
+        let mut choice = row()
+            .h(38.)
+            .px(10.)
+            .center_y()
+            .gap(6.)
+            .radius(8.)
+            .fill(if active { t.selected } else { t.surface })
+            .border(1., if active { t.primary } else { t.border })
+            .hover_border(t.ring);
+        if mode != ThemeMode::System {
+            let (fg, bg) = if mode == ThemeMode::Light {
+                (Color::WHITE, Color::BLACK)
+            } else {
+                (Color::BLACK, Color::WHITE)
+            };
+            choice = choice.child(
+                el().size(22., 22.)
+                    .center()
+                    .radius(5.)
+                    .fill(bg)
+                    .child(icon(&LOGO, 16.).color(fg)),
+            );
+        }
+        choices = choices.child(role(
+            choice.child(label(
+                title,
+                13.,
+                if active { 620. } else { 470. },
+                t.foreground,
+            )),
+            t,
+            format!("tray-{title}"),
+            title,
+            move |s, _| s.set_tray_icon_mode(mode),
+        ));
+    }
+    choices
+}
+
 pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
     if s.route == R::Keys {
         let mut keys = col().w(l.w).gap(7.);
@@ -142,6 +189,14 @@ pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
                 )),
         )
         .child(el().h(5.))
+        .child(sub(t, "托盘图标"))
+        .child(tray_icons(t, cfg.tray_icon_mode))
+        .child(
+            hint(t, "跟随系统时，浅色模式用黑色图标，深色模式用白色图标。")
+                .w(w)
+                .wrap(),
+        )
+        .child(rule(t))
         .child(sub(t, "播放"))
         .child(
             col()

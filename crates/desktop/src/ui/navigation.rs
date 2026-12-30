@@ -3,7 +3,9 @@ use crate::icons::{
     APPEARANCE, CHART, CROSS, EXPLORE, FULL, GEAR, GRID, HISTORY, KEYS, LEFT, LOGO, MOON, RESTORE,
     RIGHT, SAVE, SEARCH, SIDE, STARS, SUN,
 };
-use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text_input, tok::TextStyle};
+use rune::{
+    Cursor, El, Icon, Phase, ScrollSpec, Tx, col, el, icon, row, text_input, tok::TextStyle,
+};
 use yingke_core::ThemeMode;
 use yingke_hongguo::{Category, Chart};
 
@@ -181,6 +183,33 @@ pub(super) fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
         .size(sw, h)
         .child(side)
         .child(el().w(1.).h(h).fill(t.border))
+}
+pub(super) fn clamp_sidebar_width(width: f32) -> f32 {
+    width.clamp(180., 248.)
+}
+pub(super) fn divider(t: T, sw: f32, h: f32, base: f32) -> El {
+    el().key("sidebar-divider")
+        .absolute(sw - 5., 0.)
+        .size(9., h)
+        .cursor(Cursor::ResizeEw)
+        .hover(t.primary.alpha(0.18))
+        .on_drag(move |s: &mut S, d, tx| {
+            if d.phase == Phase::Down {
+                d.data = sw;
+                return;
+            }
+            let width = clamp_sidebar_width((d.data + d.dx).round());
+            if d.phase == Phase::Up {
+                s.sidebar_drag = None;
+                if !d.cancelled() && width != d.data {
+                    s.lib.settings.sidebar_width_offset = width - base;
+                    s.persist();
+                }
+            } else {
+                s.sidebar_drag = Some(width);
+            }
+            tx.instant();
+        })
 }
 fn submit_draft(s: &mut S, tx: &mut Tx) {
     let draft = s.search.text.clone();

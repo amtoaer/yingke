@@ -1,23 +1,51 @@
-use crate::{APP_ID, state::State};
+use crate::{APP_ID, icons::LOGO, state::State};
 use rune::{
     AppHandle, CloseResponse, SvgRasterOptions, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx,
     svg_rgba_with_options,
 };
+use yingke_core::ThemeMode;
+
+fn tray_icon(mode: ThemeMode, system_dark: bool) -> Option<TrayIcon> {
+    let color = if mode.is_dark(!system_dark) {
+        "black"
+    } else {
+        "white"
+    };
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {0} {0}" color="{color}">{1}</svg>"#,
+        LOGO.view, LOGO.body,
+    );
+    let (w, h, pixels) = svg_rgba_with_options(svg.as_bytes(), &SvgRasterOptions::new(64)).ok()?;
+    Some(TrayIcon::rgba(w, h, pixels))
+}
 
 pub struct SystemTray {
     app: AppHandle<State>,
     icon: Tray,
+    system_dark: bool,
     pub hidden: bool,
 }
 
 impl SystemTray {
-    pub fn new(app: AppHandle<State>) -> Option<Self> {
-        let (w, h, pixels) = svg_rgba_with_options(
-            include_bytes!("../../../packaging/io.github.amtoaer.Yingke.svg"),
-            &SvgRasterOptions::new(64),
-        )
-        .ok()?;
-        let spec = TraySpec::new(APP_ID, "映刻", TrayIcon::rgba(w, h, pixels))
+    pub fn follow_system(app: AppHandle<State>) {
+        rune::last_appearance(None, move |appearance| {
+            let dark = appearance.dark.unwrap_or(true);
+            app.update_if(move |s, _| {
+                if let Some(tray) = &mut s.tray
+                    && tray.system_dark != dark
+                {
+                    tray.system_dark = dark;
+                    if s.lib.settings.tray_icon_mode == ThemeMode::System {
+                        tray.set_mode(ThemeMode::System);
+                    }
+                }
+                false
+            });
+        });
+    }
+
+    pub fn new(app: AppHandle<State>, mode: ThemeMode) -> Option<Self> {
+        let spec = TraySpec::new(APP_ID, "映刻", tray_icon(mode, true)?)
             .tooltip("映刻")
             .menu(vec![
                 TrayItem::action("open", "显示映刻"),
@@ -45,12 +73,29 @@ impl SystemTray {
         Some(Self {
             app,
             icon,
+            system_dark: true,
             hidden: false,
         })
+    }
+
+    fn set_mode(&self, mode: ThemeMode) {
+        if let Some(icon) = tray_icon(mode, self.system_dark)
+            && let Err(e) = self.icon.set_icon(icon)
+        {
+            eprintln!("更新托盘图标失败 · {e}");
+        }
     }
 }
 
 impl State {
+    pub fn set_tray_icon_mode(&mut self, mode: ThemeMode) {
+        self.lib.settings.tray_icon_mode = mode;
+        if let Some(tray) = &self.tray {
+            tray.set_mode(mode);
+        }
+        self.persist();
+    }
+
     pub fn restore_from_tray(&mut self) {
         if let Some(tray) = &mut self.tray
             && tray.hidden
@@ -69,6 +114,32 @@ impl State {
             CloseResponse::Defer
         } else {
             CloseResponse::Close
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_icons_share_a_transparent_outline_and_contrast_with_the_desktop() {
+        let light = tray_icon(ThemeMode::Light, false).unwrap();
+        let dark = tray_icon(ThemeMode::Dark, true).unwrap();
+        assert_eq!(tray_icon(ThemeMode::System, true).unwrap(), light);
+        assert_eq!(tray_icon(ThemeMode::System, false).unwrap(), dark);
+        assert_eq!(tray_icon(ThemeMode::Light, true).unwrap(), light);
+        assert_eq!(tray_icon(ThemeMode::Dark, false).unwrap(), dark);
+        let (light, _) = light.rgba.as_chunks::<4>();
+        let (dark, _) = dark.rgba.as_chunks::<4>();
+        assert!(light.iter().any(|p| p[3] == 0));
+        assert!(light.iter().any(|p| p[3] == 255));
+        for (a, b) in light.iter().zip(dark) {
+            assert_eq!(a[3], b[3]);
+            if a[3] == 255 {
+                assert_eq!(a[..3], [255; 3]);
+                assert_eq!(b[..3], [0; 3]);
+            }
         }
     }
 }

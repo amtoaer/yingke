@@ -8,7 +8,7 @@ use crate::{
 };
 pub use navigation::Route;
 use options::{Options, Watch};
-use rune::{TextEdit, Tx, Waker, WindowHandle};
+use rune::{AppHandle, TextEdit, Tx, Waker, WindowHandle};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -42,6 +42,7 @@ pub struct State {
     pub recent_open: bool,
     pub drawer: bool,
     pub compact: bool,
+    pub sidebar_drag: Option<f32>,
     pub editing_dark_theme: Option<bool>,
     pub delete_all: bool,
     pub banner: usize,
@@ -59,7 +60,7 @@ pub struct State {
     pub full: std::cell::Cell<bool>,
 }
 impl State {
-    pub fn new(tray: Option<SystemTray>) -> Self {
+    pub fn prepare(app: AppHandle<Self>) -> impl FnOnce() -> Self {
         let options = Options::parse();
         let dirs =
             directories::ProjectDirs::from("org", "yingke", "yingke").expect("找不到用户目录");
@@ -69,7 +70,8 @@ impl State {
             eprintln!("映刻启动失败 · {e}");
             std::process::exit(1)
         });
-        Self::init(options, store, lib, cache, tray)
+        let tray = SystemTray::new(app, lib.settings.tray_icon_mode);
+        move || Self::init(options, store, lib, cache, tray)
     }
     fn init(
         mut options: Options,
@@ -104,6 +106,7 @@ impl State {
             recent_open: false,
             drawer: false,
             compact: false,
+            sidebar_drag: None,
             editing_dark_theme: None,
             delete_all: false,
             banner: 0,
@@ -361,12 +364,59 @@ mod tests {
     }
 
     #[test]
+    fn sidebar_drag_keeps_the_offset_across_layouts_and_restart() {
+        use rune::{Env, Runtime};
+
+        let (dir, s) = test_state("sidebar");
+        let mut rt = Runtime::new(s, crate::ui::view, (1280., 800.), Env::new(false, 1.));
+        let divider = "sidebar-divider";
+        let check = |rt: &mut Runtime<State>, window, expected: f32| {
+            rt.set_viewport((window, 800.), 1.);
+            rt.frame(0.);
+            assert!((rt.find(divider).unwrap().0 - expected).abs() <= 1.);
+        };
+        check(&mut rt, 960., 180.);
+        check(&mut rt, 1100., 192.);
+        check(&mut rt, 1280., 218.);
+        let (x, y) = rt.find(divider).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(x + 20., y);
+        rt.frame(0.);
+        assert_eq!(rt.find(divider).unwrap().0, x + 20.);
+        rt.pointer_up(x + 20., y);
+        check(&mut rt, 1280., 238.);
+        check(&mut rt, 1100., 212.);
+        check(&mut rt, 960., 200.);
+        rt.set_viewport((800., 800.), 1.);
+        rt.frame(0.);
+        assert!(rt.find(divider).is_none());
+        check(&mut rt, 960., 200.);
+        let (x, y) = rt.find(divider).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(x + 40., y);
+        rt.pointer_up(x + 40., y);
+        check(&mut rt, 1280., 248.);
+        check(&mut rt, 960., 240.);
+        let (x, y) = rt.find(divider).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(x - 100., y);
+        rt.frame(0.);
+        assert!((rt.find(divider).unwrap().0 - 180.).abs() <= 1.);
+        rt.cancel_pointer();
+        rt.frame(0.);
+        assert_eq!(rt.find(divider).unwrap().0, x);
+        drop(rt);
+        let (_store, lib) = Store::start(&dir.path().join("library.db")).unwrap();
+        assert_eq!(lib.settings.sidebar_width_offset, 60.);
+    }
+
+    #[test]
     fn independent_theme_choices_survive_mode_changes_and_restart() {
         use rune::{Env, Runtime};
         use yingke_core::ColorTheme;
 
         let (dir, mut s) = test_state("themes");
-        s.go(Route::Themes);
+        s.go(Route::Settings);
         let mut rt = Runtime::new(s, crate::ui::view, (1280., 800.), Env::new(false, 1.));
         rt.frame(0.);
         let click = |rt: &mut Runtime<State>, key: &str| {
@@ -375,6 +425,13 @@ mod tests {
             rt.pointer_up(x, y);
             rt.frame(0.);
         };
+        assert_eq!(rt.state.settings().tray_icon_mode, ThemeMode::System);
+        click(&mut rt, "tray-亮色");
+        assert_eq!(rt.state.settings().tray_icon_mode, ThemeMode::Light);
+        click(&mut rt, "tray-跟随系统");
+        assert_eq!(rt.state.settings().tray_icon_mode, ThemeMode::System);
+        click(&mut rt, "tray-暗色");
+        click(&mut rt, "theme");
         click(&mut rt, "Everforest Dark");
         click(&mut rt, "深色配色");
         click(&mut rt, "Catppuccin Latte");
@@ -392,6 +449,7 @@ mod tests {
 
         let (_store, lib) = Store::start(&dir.path().join("library.db")).unwrap();
         assert_eq!(lib.settings.theme_mode, ThemeMode::Light);
+        assert_eq!(lib.settings.tray_icon_mode, ThemeMode::Dark);
         assert_eq!(lib.settings.light_theme, ColorTheme::EverforestDark);
         assert_eq!(lib.settings.dark_theme, ColorTheme::CatppuccinFrappe);
     }

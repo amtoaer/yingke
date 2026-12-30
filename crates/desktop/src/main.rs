@@ -125,9 +125,10 @@ fn main() {
         ..AppSpec::without_init("映刻", (1240., 796.), ui::view)
     };
     let app = App::new(spec).app_id(APP_ID);
+    tray::SystemTray::follow_system(app.handle());
     let handle = app.handle();
     let main = app.handle();
-    app.init_send(move || tray::SystemTray::new(handle), State::new)
+    app.init_send(move || State::prepare(handle), |init| init())
         .on_window(move |window| {
             let window = window.clone();
             main.update(move |s, _| s.main_window = Some(window));
