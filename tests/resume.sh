@@ -1,7 +1,7 @@
 wait_match 'session=1 ep=2 .*path=Direct' 32
 sleep 1
 snap resume
-python3 - "$log" "$root"/data/yingke/service-*/library.sqlite3 <<'PY'
+python3 - "$log" "$root"/data/yingke/library.sqlite3 <<'PY'
 import re,sys,sqlite3
 log=open(sys.argv[1]).read()
 prev=open(sys.argv[1].replace("resume.log","chain.log")).read()

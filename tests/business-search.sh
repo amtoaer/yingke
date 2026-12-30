@@ -5,7 +5,7 @@ click 351 279
 wait_match 'source=Catalogue entries=1 .*episodes=6' 20
 sleep 1.5
 snap business-detail
-# Entries came in as 2, 1, 3, 4, 6, 5. Click the visible fourth button.
+# Click the visible fourth button.
 click 540 704
 wait_match 'stream source=catalogue session=1 ep=4' 36
 wait_match 'session=1 ep=4 .*pause=true .*path=Direct' 50

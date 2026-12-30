@@ -5,11 +5,7 @@ unset YINGKE_BUNDLE_WORKER
 out=dist/yingke-0.2.0-linux-x86_64
 mkdir -p "$out"
 export CARGO_TARGET_DIR="$PWD/target"
-cargo build --locked --release --workspace --bins --example check_api
-install -m755 target/release/examples/check_api dist/yingke-check.tmp
-strip --strip-unneeded dist/yingke-check.tmp
-mv -f dist/yingke-check.tmp dist/yingke-check
-dist/yingke-check --help >/dev/null
+cargo build --locked --release --workspace --bins
 for b in yingke yingke-mpv; do
     install -m755 "target/release/$b" "$out/$b.tmp"
     strip --strip-unneeded "$out/$b.tmp"

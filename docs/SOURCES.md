@@ -15,7 +15,7 @@
 | [十八岁太奶奶驾到，重整家族荣耀第二部](https://hongguoduanju.com/detail?series_id=7530119479875882009) | 共 100 集，21 名演职人员，页面列 3 个入口 | 验证目录和分组，未由此推断播放权限 |
 | [家里家外首集](https://hongguoduanju.com/player/7481108346636864536) | 网页有匹配本集的公开 VideoObject，360 × 640，约 213.67 秒 | 读取公开入口并核对剧、集、免费与可访问状态，检查媒体后由 libmpv 播放 |
 | 同剧第 2、3、4 集 | 第 2、3 集未提供符合条件的直接资源，第 4 集无官网分集入口 | 不推算地址，不主动跳转浏览器。首集结束后切到第 2 集会提示限制 |
-| 在线弹幕 | 未取得官网提供的分集弹幕数据 | 由支持弹幕的剧集服务按集提供 |
+| 在线弹幕 | 未取得官网提供的分集弹幕数据 | 红果 App 按集提供定时弹幕 |
 
 本机[关键词搜索画面](evidence/0.2.0/search-results.png)中，结果上方明确显示 HTTP 444 和本次实际查找范围。「家里家外」及续作来自局部匹配。按公开剧 ID 进入详情的验证独立进行。
 
@@ -28,7 +28,7 @@
 - [hongguo-open-player](https://github.com/zfdang/hongguo-open-player/tree/f2257d165b192fee6a177098666f346d6f8f396e) 的[端到端测试](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/test/verify-e2e.js#L95-L160) 涵盖后续集号的程序内播放。测试说明该项目的设计范围，无法据此证明所有剧的所有集数在本机一直可播。映刻没有打包它的 Electron、Node 或 Go 服务。
 - 独立核对使用了上游 SDK 的普通公开业务调用。一次搜索返回 19 条，分类返回 18 条，《家里家外》目录共 79 集，首集开头约 64 秒有 36 条分集弹幕。第 1、5 集取流均报告受保护。这里只记录去标识后的结论。没有把核对工具、临时状态或原始响应放进映刻。这些数值不计入映刻的真实移动端验收。
 - 移动分享页的试读核对中，选择第 4 集后页面实际仍返回首集 30 秒片段。页面评论也缺乏分集时间轴。两者均未接作正片或弹幕。
-- 映刻当前内置官网和 App 目录查询，也支持单独配置只读业务服务。下方的策略对照依据源码。上面的官网实测和独立 SDK 核对都不能证明映刻已从 App 获得完整分集或播放权限。
+- 映刻只使用红果官网和 App。下方的策略对照依据源码。上面的官网实测和独立 SDK 核对都不能证明映刻已从 App 获得完整分集或播放权限。
 
 ### 如果只使用 App 来源
 
@@ -42,23 +42,20 @@
 | 剧集与选集 | [分集来源顺序测试](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/test/unit/episode-fallback.test.js#L7-L24)验证通常先官网、再 openhongguo、最后 App 详情 | App 详情会校验列表完整性，输出剧名、封面、简介、集数和分集。该分支没有输出官网详情中的标签、评分、演职员数组 |
 | 弹幕与播放 | [原项目特性](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/README.md#L49-L59)包含按集获取的定时弹幕和应用内播放 | 能列出分集、取得播放信息和真正播放是三项独立的验收。仅接入目录与会话不足以播放受保护内容 |
 
-## 从原项目的界面行为定位到 Rust
+## 红果请求在源码中的位置
 
-下表对照上游 `f2257d1` 的客户端业务调用。左列链接固定在核对时的提交。映刻能独立运行，表中的地址是两边各自的应用层约定，不代表平台允许直接访问的移动端地址。接入时先看右列的差异，避免假定两个程序可以无条件互换服务端。
-
-| 上游界面使用方式 | 映刻中的入口 | 接入时要核对 |
-| --- | --- | --- |
-| [搜索、分类和翻页](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L783-L815) | `Query::Search`、`Query::Category` → `Api::page` → `decode::list` | 关键词为 `keyword`，`page` 从 1 起。题材过滤用 `genre`，成功的空列表不触发回退 |
-| [剧星榜](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L901-L925) | `Query::Stars` → `decode::stars` | 按 `gender`、`page`、`limit` 区分榜单和分页，保留来源给出的顺序 |
-| [演员资料](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L980-L1006)与[作品翻页](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L1036-L1056) | `Query::Actor` → `Api::person` → `decode::person_page` | 每次取 20 条，下页偏移从 20 起。资料和作品需要绑定到同一演员 ID |
-| [剧目详情与分集](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L1769-L1787) | `Query::Detail` → `decode::detail` | 目录只保存稳定 ID 和集号。重复集号、错误归属会被拒绝，缺集不跨号自动播放 |
-| [按剧和集读取弹幕](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/client/js/app.js#L411-L433) | `DramaSource::comments` → `decode::comments` | 每一条需要相对本集起点的秒数，切集后忽略旧响应 |
-| 选集或自动连播取流 | `DramaSource::stream` → `State::resolved` → `Worker` | 需要来源授权且符合播放器条件的可用资源。播放接口的字段、允许的媒体类型和保护状态见[接入手册](INTEGRATION.md) |
-| 追剧、历史和偏好 | `yingke-store`、SQLite | 内置红果按剧 ID 和实际集号续看，外部服务单独存储 |
+| 功能 | 入口 |
+| --- | --- |
+| 目录请求和缓存 | `crates/desktop/src/net.rs` 中的 `Network::start`、`fetch` 和 `clean` |
+| 官网与 App 的请求顺序、错误处理 | `crates/hongguo/src/service.rs` 中的 `Service::page` 和 `permit_fallback` |
+| 官网页面与公开播放入口 | `crates/hongguo/src/lib.rs` 中的 `Provider::fetch` 和 `play.rs` 中的 `Provider::watch` |
+| App 搜索、分类、榜单与演员 | `crates/hongguo/src/app/source.rs` 中的 `page_search`、`page_catalog`、`page_rank`、`page_stars` 和 `page_actor` |
+| App 分集、播放与弹幕 | 同文件中的 `detail`、`resolve_stream` 和 `comments_impl` |
+| 播放和续看 | `crates/desktop/src/playback.rs` 管理播放会话，`yingke-store` 保存追剧、进度和偏好 |
 
 ## 请求优先级对照
 
-对照原项目 [f2257d1 的业务服务](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/server/services/dramaService.js#L19-L102)和[分集查询](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/server/native/hongguo.js#L267-L309)。映刻直接启动即可使用内置红果服务，无需为同一部剧切换来源。
+对照原项目 [f2257d1 的搜索逻辑](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/server/services/dramaService.js#L19-L102)和[分集查询](https://github.com/zfdang/hongguo-open-player/blob/f2257d165b192fee6a177098666f346d6f8f396e/src/server/native/hongguo.js#L267-L309)。映刻统一使用红果官网和 App。
 
 | 场景 | 原项目 | 映刻默认行为 |
 | --- | --- | --- |
@@ -72,7 +69,7 @@
 
 映刻按同一剧 ID 补齐演员、简介和推荐。两份目录都不完整时，采用条目更多的那一份，同样多时采用 App 目录。不会按标题拼接两部剧，也不会用总集数生成未知分集。普通网络错误时仍可显示已收到的入口。仅有部分分集时，详情页显示已加载数量和「重新加载」，下次打开会自动重新查询。详情页与播放器侧栏都按已加载的分集数量显示选集。24 集以内全部平铺，超过 24 集时每 24 集一组，切换分组无需重新请求目录。
 
-在线进度按剧 ID 和真实集号记录，播放和弹幕仍取当前分集的标识。开发版不迁移旧在线进度。额外指定 `--api ROOT` 时优先使用外部服务分集并补充官网资料，`--api-only ROOT` 只访问该服务。不同外部服务按地址和模式分别保存资料，详见[接入手册](INTEGRATION.md)。
+在线进度按剧 ID 和真实集号记录，播放和弹幕仍取当前分集的标识。
 
 ## 0.1 版远程播放测试记录
 

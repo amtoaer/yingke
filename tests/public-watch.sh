@@ -1,5 +1,5 @@
-# Live website, public full first episode. No individual address is persisted.
-wait_match 'stream source=hongguo-public' 45
+# Live Hongguo first episode. No individual address is persisted.
+wait_match 'stream source=(hongguo-public|catalogue)' 45
 wait_match 'player tick session=1 ep=1 .*audio=[0-9].*path=Direct' 58
 key space
 wait_match 'pause=true .*path=Direct' 9

@@ -1,4 +1,4 @@
-"""Build a sanitized handoff from a fresh tests/run.sh api public business run.
+"""Build a sanitized handoff from a fresh tests/run.sh public business run.
 
 Only invoke on our isolated automated data. No screenshots of a personal session.
 """
@@ -42,7 +42,7 @@ def collect(root, dest, binary):
         save(label + ".txt", lines)
         return data
 
-    web = group("website", ["public/public-ui", "public/public-resume",
+    web = group("hongguo", ["public/public-ui", "public/public-resume",
                             "missing/public-missing", "end/public-end"])
     demo = group("fixture", [f"business/business{suffix}" for suffix in
                              ("", "-resume", "-chain", "-error-3", "-error-5",
@@ -73,10 +73,14 @@ def collect(root, dest, binary):
 
     real = seek_restart(web["public-ui"], web["public-resume"], 1)
     assert real["after"] > 85 and real["sample"]["duration"] > 200
-    assert any("stream source=hongguo-public" in x for x in web["public-ui"])
+    playback = next(x for x in web["public-ui"] if x.startswith("stream source="))
+    source = re.search(r"stream source=(hongguo-public|catalogue) ", playback)[1]
+    listed = next(int(x.split("episodes=")[-1]) for x in web["public-ui"] if "entries=1 " in x and "episodes=" in x)
     assert any("player eof session=1 ep=1" in x for x in web["public-end"])
-    assert any("stream unavailable session=2 ep=2" in x for x in web["public-end"])
-    assert any("unavailable ep=4 listed=3" in x for x in web["public-missing"])
+    unavailable = any("stream unavailable session=2 ep=2" in x for x in web["public-end"])
+    if not unavailable:
+        assert direct(web["public-end"], 2)
+    assert any("unavailable ep=80 listed=" in x for x in web["public-missing"])
     assert not any("player open" in x for x in web["public-missing"])
     sample = seek_restart(demo["business"], demo["business-resume"], 4)
     assert any("refreshed=true" in x for x in demo["business"])
@@ -95,17 +99,17 @@ def collect(root, dest, binary):
     if (root / "release.sha256").is_file():
         assert checksum == (root / "release.sha256").read_text().split()[0]
     report = dict(version="0.2.0", sha256=checksum,
-                  official_website=dict(title="家里家外", total=79, listed=3, first=real,
-                                        second="official player required", fourth="not listed"),
+                  hongguo=dict(title="家里家外", listed=listed, first=real, source=source,
+                                second="unavailable" if unavailable else "playing"),
+                  fixture_sha256=digest(Path("target/fixture/release/yingke")),
                   controlled_fixture=dict(title="暮色列车 · 样片", fourth=sample,
                                           auto_next="1 -> 2", online_comments=18),
-                  real_mobile_source="not connected", audio_output="null")
+                  audio_output="null")
     (dest / "results.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
-    for label in ["api", "business"]:
-        rows = (root / "logs" / (label + ".log")).read_text().splitlines()
-        tests = [x for x in rows if x.startswith(("PASS ", "database "))]
-        assert any("PASS " in x for x in tests)
-        save(label + "-checks.txt", tests)
+    rows = (root / "logs/business.log").read_text().splitlines()
+    tests = [x for x in rows if x.startswith(("PASS ", "database "))]
+    assert any("PASS " in x for x in tests)
+    save("business-checks.txt", tests)
     prefs = root / "logs/preferences.log"
     if prefs.exists():
         lines = [line for line in prefs.read_text().splitlines()
@@ -128,7 +132,7 @@ def collect(root, dest, binary):
 
     for case in ("public/public-home", "public/public-typed", "public/public-detail",
                  "public/web-first", "public/web-clock", "public/web-seek", "public/web-resume",
-                 "missing/web-missing", "end/web-stopped", "business/business",
+                 "missing/web-missing", "end/web-stopped" if unavailable else "end/web-next", "business/business",
                  "business/business-detail", "business/business-clock", "business/business-next",
                  "business/business-selected", "business/business-playing", "business/business-quality",
                  "business/business-resume", "business/business-error-3", "business/business-error-5",
@@ -157,7 +161,7 @@ def collect(root, dest, binary):
 
     for name in ("unit.log", "logs/tests.log"):
         include(root / name, ("test result: ok.",))
-    for label in ("schema", "source", "public", "web", "preferences",
+    for label in ("public", "web", "preferences",
                   "worker", "smoke", "https", "denied", "drag", "episodes", "ime", "nested",
                   "switch", "scale"):
         include(logs / (label + ".log"),
@@ -185,8 +189,8 @@ def collect(root, dest, binary):
                                          if s.startswith("player ")])
     if measurements:
         save("metrics.json", json.dumps(measurements, indent=2, ensure_ascii=False).splitlines())
-    print("PASS separate website and local fixture evidence, no external opens")
-    print("Website", real)
+    print("PASS separate Hongguo and local fixture evidence, no external opens")
+    print("Hongguo", real)
     print("Fixture", sample)
 
 

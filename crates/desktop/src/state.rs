@@ -1,7 +1,6 @@
 use crate::{
     net::{Network, Update},
     playback::Player,
-    sources::Source,
 };
 use rune::{TextEdit, Tx, Waker};
 use std::{
@@ -74,7 +73,6 @@ pub struct Options {
     pub decoder: Option<Decoder>,
     pub page: Route,
     pub paused: bool,
-    pub source: Source,
     /// One-based remote episode. Zero means resume after fetching a fresh detail page.
     pub watch: Option<usize>,
 }
@@ -92,16 +90,6 @@ impl Options {
         };
         while let Some(arg) = args.next() {
             match arg.to_str() {
-                Some("--api" | "--api-only") => {
-                    o.source = Source::Api {
-                        only: arg == "--api-only",
-                        root: args
-                            .next()
-                            .and_then(|v| v.into_string().ok())
-                            .unwrap_or_default(),
-                    };
-                }
-                Some("--app") => o.source = Source::Hongguo,
                 Some("--stars") => o.page = Route::Stars(People::All, 1),
                 Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
                 Some("--actor") => {
@@ -192,7 +180,8 @@ impl State {
         let options = Options::parse();
         let dirs =
             directories::ProjectDirs::from("org", "yingke", "yingke").expect("找不到用户目录");
-        let (db, cache) = options.source.paths(dirs.data_dir(), dirs.cache_dir());
+        let db = dirs.data_dir().join("library.sqlite3");
+        let cache = dirs.cache_dir().join("catalogue-v3/mixed");
         let (store, lib) = Store::start(&db).unwrap_or_else(|e| {
             eprintln!("映刻启动失败 · {e}");
             std::process::exit(1)
@@ -252,7 +241,6 @@ impl State {
         self.net = Some(Network::start(
             wake,
             self.cache_dir.clone(),
-            self.options.source.clone(),
             directories::ProjectDirs::from("org", "yingke", "yingke")
                 .map(|dirs| dirs.data_dir().join("app"))
                 .unwrap_or_else(|| self.cache_dir.join("app")),
@@ -397,8 +385,7 @@ impl State {
                         if self.pages.len() >= 28 {
                             self.pages.clear();
                         }
-                        let incomplete = matches!(self.options.source, Source::Hongguo)
-                            && matches!(self.route, Route::Detail(_))
+                        let incomplete = matches!(self.route, Route::Detail(_))
                             && self
                                 .page
                                 .items
@@ -538,8 +525,7 @@ impl State {
             Route::Search(q, p)
                 if !q.is_empty()
                     && *p == 1
-                    && (!self.page.note.is_empty() || self.error.is_some())
-                    && !self.options.source.isolated() =>
+                    && (!self.page.note.is_empty() || self.error.is_some()) =>
             {
                 let mut result = self.page.items.iter().collect::<Vec<_>>();
                 let mut seen = result.iter().map(|x| &x.id).collect::<HashSet<_>>();
@@ -666,7 +652,6 @@ impl Drop for State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
     fn harness(suffix: &str, f: impl FnOnce(&mut State)) {
         let dir = std::env::temp_dir().join(format!(
             "yingke-{}-{suffix}-{}",
@@ -692,45 +677,12 @@ mod tests {
             &["--", "list.m3u"],
             &["--local"],
             &["--offline"],
+            &["--api", "https://example.test"],
+            &["--api-only", "https://example.test"],
+            &["--app"],
         ] {
             assert!(Options::from_args(args.iter().map(Into::into)).is_none());
         }
-    }
-    #[test]
-    fn sources_scope_cache_history_and_available_charts() {
-        let parse = |args: &[&str]| {
-            Options::from_args(args.iter().map(Into::into))
-                .unwrap()
-                .source
-        };
-        let paths = |s: &Source| s.paths(Path::new("data"), Path::new("cache"));
-        let builtin = parse(&[]);
-        assert!(matches!(builtin, Source::Hongguo));
-        assert_eq!(paths(&builtin), paths(&parse(&["--app"])));
-        assert_eq!(paths(&builtin), paths(&parse(&["--show", "9000001"])));
-        let api = parse(&["--api", "https://example.test"]);
-        let only = parse(&["--api-only", "https://example.test"]);
-        assert_eq!(builtin.charts(), Chart::ALL);
-        assert_eq!(api.charts(), Chart::ALL);
-        assert_eq!(
-            only.charts(),
-            [Chart::Hot, Chart::Real, Chart::Comic, Chart::Ai]
-        );
-        let (db, cache) = paths(&builtin);
-        assert_eq!(db, Path::new("data/library.sqlite3"));
-        assert_eq!(cache, Path::new("cache/catalogue-v3/mixed"));
-        assert_ne!(db, paths(&api).0);
-        assert_ne!(paths(&api).0, paths(&only).0);
-        assert_eq!(
-            paths(&api),
-            paths(&parse(&["--api", "https://example.test/"]))
-        );
-        assert_ne!(
-            paths(&api).0,
-            paths(&parse(&["--api", "https://other.test"])).0
-        );
-        let caches: HashSet<_> = [&builtin, &api, &only].map(|s| paths(s).1).into();
-        assert_eq!(caches.len(), 3);
     }
     #[test]
     fn incomplete_detail_is_retried_but_a_full_list_is_reused() {
@@ -917,11 +869,6 @@ mod tests {
             assert!(s.list().is_empty());
             s.page.note = "当前只检索公开目录和已浏览剧目".into();
             assert_eq!(s.list().len(), 1);
-            s.options.source = Source::Api {
-                root: "https://example.test".into(),
-                only: true,
-            };
-            assert!(s.list().is_empty());
         })
     }
 }

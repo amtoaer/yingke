@@ -17,7 +17,7 @@ package() {
     install -Dm644 -t "$pkgdir/usr/share/applications" packaging/io.github.amtoaer.Yingke.desktop
     install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" packaging/io.github.amtoaer.Yingke.svg
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md
-    cp -r docs samples "$pkgdir/usr/share/doc/$pkgname/"
+    cp -r docs "$pkgdir/usr/share/doc/$pkgname/"
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" licenses/*
     ln -s "../../licenses/$pkgname" "$pkgdir/usr/share/doc/$pkgname/licenses"
 }

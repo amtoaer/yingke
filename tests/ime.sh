@@ -24,7 +24,7 @@ if grep -qE '^source=|^catalogue error ' "$log"; then
 fi
 key Return
 sleep 1.5
-python3 - "$root"/data/yingke/service-*/library.sqlite3 <<'PY'
+python3 - "$root"/data/yingke/library.sqlite3 <<'PY'
 import json,sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as c:
     record=c.execute("select json from prefs where key='recent'").fetchone()

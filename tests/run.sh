@@ -10,10 +10,19 @@ run_case(){
     printf '\n-- %s/%s --\n' "$dir" "$scenario"
     TEST_DIR="$root/$dir" bash tests/headless.sh "$bin" "$scenario" "$@"
 }
+fixture=target/fixture/release/yingke
+run_fixture(){
+    if [[ -z ${fixture_built:-} ]]; then
+        YINGKE_BUNDLE_WORKER="$PWD/dist/yingke-0.2.0-linux-x86_64/yingke-mpv" \
+            cargo build --locked --release --target-dir target/fixture -p yingke-desktop --features test-fixture
+        fixture_built=1
+    fi
+    python3 -B tests/contract.py "$fixture" "$@"
+}
 run_player(){
     local dir=$1
     shift
-    TEST_DIR="$root/$dir" python3 -B tests/contract.py "$bin" player "$@"
+    TEST_DIR="$root/$dir" run_fixture player "$@"
 }
 for suite in "$@"; do
     case "$suite" in
@@ -24,37 +33,23 @@ for suite in "$@"; do
         clippy)
             cargo clippy --workspace --locked --all-targets
             ;;
-        api)
-            python3 tests/contract.py "$(dirname "$bin")/yingke-check" check
-            ;;
         business)
-            TEST_DIR="$root/business" python3 tests/contract.py "$bin" full
+            TEST_DIR="$root/business" run_fixture full
             ;;
         manual)
-            TEST_DIR="$root/manual" python3 -B tests/contract.py "$bin" manual
+            TEST_DIR="$root/manual" run_fixture manual
             ;;
         preferences)
-            TEST_DIR="$root/preferences" python3 tests/contract.py "$bin" preferences
+            TEST_DIR="$root/preferences" run_fixture preferences
+            ;;
+        niri)
+            run_fixture niri
             ;;
         public)
-            # Exercise website fallback without enabling a separate mode in the player.
-            # BaseHTTPRequestHandler returns 501 for GET and never supplies media.
-            coproc UNAVAILABLE { exec python3 -u -c '
-from http.server import HTTPServer, BaseHTTPRequestHandler
-with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
-    print(f"http://127.0.0.1:{server.server_port}")
-    server.serve_forever()
-' 2>/dev/null; }
-            stub=$UNAVAILABLE_PID
-            trap 'kill "$stub" 2>/dev/null || :' EXIT
-            read -rt 5 -u "${UNAVAILABLE[0]}" api
-            run_case public public-ui --api "$api"
-            PUBLIC_START=public-ui run_case public public-resume --api "$api" --show 7481108346636864536 --continue --paused
-            MODE=1280x1030 run_case missing public-missing --api "$api" --show 7481108346636864536 --episode 4
-            run_case end public-end --api "$api" --show 7481108346636864536 --episode 1
-            kill "$stub"
-            wait "$stub" || :
-            trap - EXIT
+            run_case public public-ui
+            PUBLIC_START=public-ui run_case public public-resume --show 7481108346636864536 --continue --paused
+            MODE=1280x1030 run_case missing public-missing --show 7481108346636864536 --episode 80
+            run_case end public-end --show 7481108346636864536 --episode 1
             ;;
         worker)
             worker="$(dirname "$bin")/yingke-mpv"

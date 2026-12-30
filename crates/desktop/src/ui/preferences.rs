@@ -329,19 +329,6 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
         )
         .child(rule(t))
         .child(sub(t, "内容来源"))
-        .child(
-            hint(
-                t,
-                match &s.options.source {
-                    Source::Hongguo => "红果短剧",
-                    Source::Api { only: true, .. } => "仅剧集服务 · 追剧和进度单独保存。",
-                    Source::Api { only: false, .. } => {
-                        "官网与剧集服务 · 搜索优先查官网，追剧和进度单独保存。"
-                    }
-                },
-            )
-            .w(w)
-            .wrap(),
-        )
+        .child(hint(t, "红果短剧").w(w).wrap())
         .child(hint(t, "映刻 0.2.0  ·  Rune  /  libmpv  ·  Linux x86_64"))
 }

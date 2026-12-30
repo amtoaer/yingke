@@ -16,7 +16,12 @@ pub use proxy::MediaProxy;
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub use service::{Api, CommentPage, DramaSource, Feed, People, Service};
+pub use service::{CommentPage, DramaSource, Feed, People, Service};
+#[cfg(feature = "test-fixture")]
+#[path = "../tests/fixture/mod.rs"]
+mod fixture;
+#[cfg(feature = "test-fixture")]
+pub use fixture::Fixture;
 use std::{collections::HashSet, time::Duration};
 use thiserror::Error;
 use yingke_core::{Episode, Media, Person, Show};

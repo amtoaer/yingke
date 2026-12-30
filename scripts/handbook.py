@@ -1,5 +1,5 @@
-"""Produce the offline reading edition from the same Markdown, verified OpenAPI
-examples and captured UI evidence. Rebuilding needs python-markdown-it-py.
+"""Produce the offline reading edition from the same Markdown and captured UI evidence.
+Rebuilding needs python-markdown-it-py.
 The generated HTML itself has no remote dependencies.
 """
 import base64
@@ -7,20 +7,17 @@ from html import escape
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlencode
+from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
 DOCS = Path("docs")
 TEMPLATE = Path("scripts/handbook.html")
 EVIDENCE = DOCS / "evidence/0.2.0"
-SPEC = json.loads((DOCS / "business.openapi.json").read_text())
 THEMES = json.loads(Path("assets/themes.json").read_text())
 M = MarkdownIt("commonmark", {"html": False}).enable("table")
 PAGES = [
     ("report", "验收结果", "REPORT.md"),
-    ("integration", "接入手册", "INTEGRATION.md"),
-    ("api", "接口样例", "business.openapi.json"),
     ("sources", "来源核对", "SOURCES.md"),
     ("testing", "复现步骤", "TESTING.md"),
     ("readme", "使用说明", "../README.md"),
@@ -28,7 +25,6 @@ PAGES = [
 ROUTES = {file: "#" + slug for slug, _, file in PAGES}
 ROUTES["README.md"] = "#readme"
 ROUTES["REPORT.html"] = "#report"
-ROUTES["REPORT.html#rust-example"] = "#rust-example"
 GALLERY = [
     ("web-first", "红果官网 · 《家里家外》首集出画"),
     ("web-clock", "红果官网 · 首集音频时钟和硬解信息"),
@@ -65,49 +61,13 @@ def gallery():
             '</form><div><img alt="" id="large"></div></dialog>')
 
 
-def path_example(path, operation):
-    params = {}
-    for p in operation["parameters"]:
-        if p["in"] == "path":
-            path = path.replace("{" + p["name"] + "}", str(p["example"]))
-        else:
-            params[p["name"]] = p["example"]
-    return path + (("?" + urlencode(params)) if params else "")
-
-
-def examples():
-    spec = SPEC["paths"]
-    parts = [
-        "<h1>接口样例</h1>",
-        "<p>8 个只读接口，使用虚构剧目、人物和 ID。点击路径查看请求与响应。"
-        "页面不发送网络请求。先验证剧目详情和单集资源，再接入目录与弹幕。</p>",
-        '<p><a href="business.openapi.json">打开 OpenAPI 3.1 文件</a> · '
-        '<a href="#integration">查看授权要求与错误表</a></p>',
-        '<label class="filter">筛选接口<input id="filter" type="search" '
-        'placeholder="输入路径、接口名或用途" autocomplete="off"></label>',
-        '<p id="empty" role="status" hidden>未找到接口。请换一个关键词，或清空筛选条件。</p>',
-    ]
-    order = ["series", "play", "comments", "search", "catalog", "stars", "actor", "works"]
-    for path, obj in sorted(spec.items(), key=lambda kv: order.index(kv[1]["get"]["operationId"])):
-        operation = obj["get"]
-        name = operation["operationId"]
-        desc = operation["summary"]
-        req = path_example(path, operation)
-        example = operation["responses"]["200"]["content"]["application/json"]["example"]
-        data = json.dumps(example, indent=2, ensure_ascii=False)
-        parts.append(
-            f'<details data-key="{escape(name+" "+path+" "+desc)}" {"open" if name=="series" else ""}>'
-            f'<summary><code>GET {escape(path)}</code><span>{escape(desc)}</span></summary>'
-            f'<div class="body"><h3>请求路径</h3><pre><code>{escape(req)}</code></pre>'
-            f'<h3>示例响应</h3><pre><code>{escape(data)}</code></pre></div></details>'
-        )
-    return "".join(parts)
-
-
 def render(slug, file):
-    if slug == "api":
-        return examples(), []
     text = (DOCS / file).read_text()
+    if slug == "readme":
+        # Link the packaged originals and keep raw HTML disabled in the offline edition.
+        text = re.sub(r"!\[([^\]]+)\]\[[^\]]+\]", r"\1", text)
+        text = re.sub(r"<details>\s*<summary>([^<]+)</summary>", r"### \1", text)
+        text = text.replace("</details>", "")
     html = M.render(text)
     links = []
     def heading(m):
@@ -120,63 +80,16 @@ def render(slug, file):
         url = m[1]
         if url.startswith("https://"):
             return f'href="{url}" rel="noopener noreferrer" target="_blank"'
+        if url.startswith("#"):
+            target = unquote(url[1:])
+            for key, label in links:
+                if label == target:
+                    return f'href="#{key}"'
         if slug == "readme":
             url = url.removeprefix("docs/") if url.startswith("docs/") else "../" + url
         return f'href="{ROUTES.get(url, url)}"'
     html = re.sub(r'href="([^"]+)"', href, html)
     html = html.replace("<table>",'<div class="table" tabindex="0"><table>').replace("</table>","</table></div>")
-    if slug == "integration":
-        def source(title, path, identifier, symbols=()):
-            code = Path(path).read_text()
-            if symbols:
-                matched = []
-                for name in symbols:
-                    pattern = r"^pub (?:trait|struct|enum) " + name + r"\b.*?^\}"
-                    item = re.search(pattern, code, re.M | re.S)
-                    if not item:
-                        raise ValueError(f"Cannot find {name} in {path}")
-                    matched.append(item[0])
-                code = "\n\n".join(matched)
-            return (
-                f'<details id="{identifier}"><summary><code>{escape(title)}</code>'
-                f'<span>查看源码</span></summary><div class="body">'
-                f'<p><code>{escape(path)}</code></p><pre><code>{escape(code)}</code></pre></div></details>'
-            )
-        snippets = source("SampleCatalogue", "crates/hongguo/examples/in_process.rs", "rust-example")
-        snippets += source("connect", "crates/desktop/src/sources.rs", "rust-connect")
-        snippets += source("DramaSource · CommentPage", "crates/hongguo/src/service.rs", "rust-trait",
-                           ("DramaSource", "CommentPage"))
-        snippets += source("Query · Page", "crates/hongguo/src/lib.rs", "rust-query",
-                           ("Query", "Page"))
-        snippets += source("Show · Episode · Media", "crates/core/src/lib.rs", "rust-show",
-                           ("Show", "Episode", "Media"))
-        snippets += source("Stream", "crates/hongguo/src/play.rs", "rust-stream", ("Stream",))
-        html, count = re.subn(
-            r"<li>\[ \] (.*?)</li>",
-            r'<li class="todo"><label><input type="checkbox"><span>\1</span></label></li>',
-            html,
-        )
-        assert count == 7
-        html = html.replace(
-            '<ul>\n<li class="todo">',
-            '<p class="note">勾选只保留到刷新页面。可复制下方记录，在本机补充实测结果。</p>'
-            '<ul class="checklist">\n<li class="todo">',
-        )
-        start = html.index('<ul class="checklist">')
-        after = html.index("</ul>", start) + len("</ul>")
-        html = (html[:after] + '<h3>本轮验收记录</h3><pre id="record"><code></code></pre>'
-                + html[after:])
-        error_heading = "<h3>按错误码核对</h3>"
-        assert error_heading in html
-        html = html.replace(
-            error_heading, error_heading +
-            '<label class="filter">查找故障<input type="search" id="fault" '
-            'placeholder="输入错误码、HTTP 状态码或现象" autocomplete="off"></label>'
-            '<p id="fault-none" role="status" hidden>没有匹配项。请清空搜索词查看完整对照表。</p>',
-        )
-        marker = "<h3>代码导航</h3>"
-        assert marker in html
-        html = html.replace(marker, marker + snippets)
     if slug == "report":
         html = html.replace("<h2 ", gallery() + "<h2 ", 1)
     return html, links

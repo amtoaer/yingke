@@ -489,10 +489,7 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
 }
 fn charts(s: &S, t: T, l: &Layout, chart: Chart) -> El {
     let mut out = col().w(l.w).gap(15.);
-    let buttons = s
-        .options
-        .source
-        .charts()
+    let buttons = Chart::ALL
         .iter()
         .copied()
         .map(|x| {
@@ -1119,13 +1116,6 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     if s.loading && matches!(s.route, R::Detail(_)) {
         return b.child(hint(t, "正在加载剧集和分集…"));
     }
-    if s.page.source == Feed::Catalogue
-        && matches!(s.options.source, Source::Api { .. })
-        && !s.loading
-        && matches!(s.route, R::Home | R::Search(..))
-    {
-        b = b.child(hint(t, "来源  ·  已配置的剧集服务"))
-    }
     if let Some(e) = &s.error {
         b = b.child(
             row()
@@ -1141,14 +1131,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
                 .child(chip(t, "retry", "重试", false, |s, _| s.reload(true))),
         )
     } else if s.loading && !matches!(s.route, R::Home) {
-        b = b.child(hint(
-            t,
-            if s.options.source.isolated() {
-                "正在获取剧集资料…"
-            } else {
-                "正在获取红果资料…"
-            },
-        ))
+        b = b.child(hint(t, "正在获取红果资料…"))
     }
     if !s.page.note.is_empty() {
         b = b.child(hint(t, &s.page.note).w(l.w).wrap())

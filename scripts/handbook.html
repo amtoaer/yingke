@@ -14,8 +14,8 @@ a{color:var(--focus);text-decoration-thickness:1px;text-underline-offset:4px}
 a:hover{text-decoration-thickness:2px}
 :focus-visible,.table:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 main:focus,article:focus{outline:none}
-select,button,input{font:inherit;font-size:.9rem;color:var(--foreground);background:var(--surface);border:1px solid var(--input);border-radius:7px;min-height:38px;min-width:0;max-width:100%;padding:4px 10px}
-select,button,summary{cursor:pointer}
+select,button{font:inherit;font-size:.9rem;color:var(--foreground);background:var(--surface);border:1px solid var(--input);border-radius:7px;min-height:38px;min-width:0;max-width:100%;padding:4px 10px}
+select,button{cursor:pointer}
 select:hover,button:hover,details summary:hover,nav a:hover{background:var(--muted);color:var(--foreground)}
 .skip{position:fixed;top:-8rem;left:1rem;z-index:10;background:var(--surface);padding:.5em 1em}
 .skip:focus{top:1rem}
@@ -69,21 +69,6 @@ dialog form{display:flex;align-items:center;justify-content:space-between;gap:1e
 dialog button{white-space:nowrap}
 dialog>div{overflow:auto;max-height:77vh}
 dialog img{min-width:900px}
-details{border-bottom:1px solid var(--border)}
-summary{padding:1.05em 4px;line-height:1.65}
-summary::marker{color:var(--muted-foreground);font-size:.85em}
-summary span{font-size:.9em;color:var(--muted-foreground);margin-inline-start:1rem}
-details .body{padding-inline:1rem}
-details h3{margin-top:1.1em;font-size:.94em}
-.checklist{padding:0;list-style:none}
-.todo label{display:flex;align-items:flex-start;gap:.9rem;cursor:pointer;padding:.58rem 0}
-.todo input{flex:none;min-height:0;width:18px;height:18px;margin:5px 0;accent-color:var(--primary)}
-.todo input:checked+span,.note{color:var(--muted-foreground)}
-.note{font-size:.94em}
-#record{white-space:pre-wrap;overflow-wrap:anywhere}
-.filter{display:flex;gap:1em;align-items:center;flex-wrap:wrap;font-weight:550;margin:2em 0 1em}
-.filter input{flex:1;min-width:min(100%,16rem);padding:.48em 1em;font-weight:400}
-input::placeholder{color:var(--muted-foreground)}
 @media(max-width:960px){
 html{--rail:212px}
 nav{padding-inline:.5rem}
@@ -97,29 +82,26 @@ header svg{width:30px;height:30px}
 header small{font-size:.8rem}
 header label{gap:.4rem}
 header select{min-width:76px}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 5px;position:sticky;top:var(--header);z-index:3;width:100%;text-align:center;white-space:nowrap;padding:.3rem .65rem;border:0;border-bottom:1px solid var(--border)}
+nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 5px;position:sticky;top:var(--header);z-index:3;width:100%;text-align:center;white-space:nowrap;padding:.3rem .65rem;border:0;border-bottom:1px solid var(--border)}
 nav .sub{display:none}
 nav a{padding:.48rem .4rem;margin:0}
-details[id]{scroll-margin-top:2.6rem}
 main{margin:0;padding:1.9rem 1.2rem 5rem}
 h2{margin-top:1.9rem;padding-top:1.4rem}
 pre{padding:3.15em .95em 1em}
 .codebox button{min-height:36px}
 figcaption{flex-wrap:wrap;gap:6px}
 figcaption select{width:100%}
-summary span{display:block;margin:5px 0 0 1.25em}
-details .body{padding-inline:0}
 th,td{padding:.65rem .8rem;min-width:8rem}
 td+td{min-width:11rem}
 }
 @media(max-width:390px){header label span{display:none}}
 @media print{
-header,nav,.skip,button,.filter,figcaption select{display:none!important}
+header,nav,.skip,button,figcaption select{display:none!important}
 main{margin:0;padding:0}
 html{color:black;background:white;font-size:11pt}
 pre{white-space:pre-wrap;max-height:none;padding:.6em}
 .table{overflow:visible}th,td,td+td{min-width:0}
-h2,h3,summary{break-after:avoid}tr,figure{break-inside:avoid}
+h2,h3{break-after:avoid}tr,figure{break-inside:avoid}
 }
 </style>
 <body>
@@ -150,7 +132,6 @@ function go(initial) {
   document.title="映刻 0.2.0 · "+nav.textContent;
   if (window.innerWidth>760 && !initial) nav.scrollIntoView({block:"nearest"});
   if (!initial) current.focus({preventScroll:true});
-  if(target.matches("details"))target.open=true;
   if (target!==current && current.contains(target)) target.scrollIntoView({block:"start"});
   else window.scrollTo(0,0);
 }
@@ -166,35 +147,7 @@ for(const button of all(".capture"))button.addEventListener("click",()=>{
 });
 $("#close-preview").onclick=()=>$("dialog").close();
 $("dialog").addEventListener("click",e=>{if(e.target===$("dialog"))$("dialog").close()});
-$("#fault").addEventListener("input", e=>{
-  const term=e.target.value.toLowerCase().trim();
-  const table=$("#fault-none").nextElementSibling;
-  const rows=Array.from(table.querySelectorAll("tbody tr"));
-  for(const row of rows)row.hidden=!row.textContent.toLowerCase().includes(term);
-  table.hidden=rows.every(r=>r.hidden);
-  $("#fault-none").hidden=!table.hidden;
-});
-$("#filter").addEventListener("input",e=>{
-  const q=e.target.value.toLowerCase().trim();
-  const rows=all("details[data-key]");
-  for (const row of rows) row.hidden=!row.dataset.key.toLowerCase().includes(q);
-  $("#empty").hidden=rows.some(r=>!r.hidden);
-});
 $("#capture").onchange=e=>all(".capture").forEach((a,i)=>a.hidden=i!==Number(e.target.value));
-const checklist = all(".todo input");
-function updateRecord(){
-  const entries = checklist.map(t=> (t.checked?"[x] ":"[ ] ")+t.nextElementSibling.textContent);
-  $("#record code").textContent = [
-    "映刻 · 授权来源验收记录  "+checklist.filter(t=>t.checked).length+" / "+checklist.length,
-    "日期 ____    版本与摘要 ____    来源类型 ____",
-    "剧目或测试代号 ____    实际可用集号 ____",
-    "画面时间 ____    音频时钟 ____    保存与恢复位置 ____",
-    "受限项目与错误码 ____    复现条件 ____",
-    "",...entries
-  ].join("\n");
-}
-checklist.forEach(t=>t.addEventListener("change",updateRecord));
-updateRecord();
 for(const pre of all("pre")){
   const box=document.createElement("div"), button=document.createElement("button");
   box.className="codebox";button.type="button";button.textContent="复制";button.setAttribute("aria-live","polite");

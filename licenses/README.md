@@ -10,6 +10,6 @@
 - Wayland 代理基于 [Mutsumi](https://github.com/MutsumiUniverse/Mutsumi/tree/c5b270909d76e56168c9d20b19a3c1982627ac05/src/video/mpv/proxy) 的 MIT 代码，在本项目中修改了帧队列、回收、回调和 Rune 对接。相关路线参考 [Tsukimi](https://github.com/tsukinaha/tsukimi)。没有改写 Rune 上游源码。
 - 播放进程通过 libmpv2-sys 动态调用系统 [libmpv](https://github.com/mpv-player/mpv)，运行库、解码器及其驱动由当地系统提供。具体许可证取决于系统构建。在本机可通过 `pacman -Qi mpv` 查看包信息。
 - Rust 依赖的版本与来源锁定于 `Cargo.lock`。构建脚本根据 Cargo 元数据收集 Linux 目标的包索引和本地可获得的许可证文本，索引末列对应文本编号。标为 see source 的条目可到对应源包查看。
-- 红果的剧名、内容简介、演员和海报属于原权利人。页面来自[官网](https://hongguoduanju.com/)，仅在运行时按需加载。验收截图为本地测试记录。没有附带短剧视频、播放凭据或移动端私有组件。
-- 《暮色列车》是工作区原有 `rune-player/assets/dusk.mp4` 的程序绘制测试动画。HTTPS 联调服务用它提供分集和配套的测试弹幕。
+- 红果的剧名、内容简介、演员和海报属于原权利人。页面内容由[红果官网](https://hongguoduanju.com/)和 App 按需提供。验收截图为本地测试记录。没有附带短剧视频、播放凭据或移动端私有组件。
+- 《暮色列车》是工作区原有 `rune-player/assets/dusk.mp4` 的程序绘制测试动画。源码包中的自动化测试通过临时 HTTPS 服务播放该样片。
 - 旧版测试使用了 Louis Feuillade 执导的《吸血鬼》（Les Vampires）。维基共享资源将相关视频标示为公有领域，见[各集说明](../docs/SOURCES.md)。包内不含这些网络视频。

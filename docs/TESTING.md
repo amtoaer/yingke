@@ -2,7 +2,7 @@
 
 从源码目录开始。每条命令退出后再执行下一条。
 
-## 构建和接口
+## 构建和基础检查
 
 ```sh
 scripts/release
@@ -10,23 +10,20 @@ tests/run.sh check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo run --locked -p yingke-hongguo --example probe
 cargo run --locked -p yingke-hongguo --example public
-cargo run --locked -p yingke-hongguo --example in_process
 python3 tests/site_check.py
 tests/run.sh worker
 ```
 
 探针只读目录和正常访问的官网页面，不保存网页正文、账号信息或媒体链接。断网运行时请跳过线上探针。worker 测试通过 socketpair 驱动发行版播放进程，确认音频时钟、暂停、定位、调速、自然结束和手动切集后复用同一进程、忽略旧会话指令。HTTPS 测试只在 127.0.0.1 随机端口提供项目自带的样片，临时证书仅由测试子进程信任。脚本使用 Python 3 和 OpenSSL。
 
-## 两种来源的单独验收
+## 红果实测和样片回归
 
-先确认发行版和检查器来自同一次构建。在源码树中运行以下命令。在联调包中只需 `./scripts/integration test` 和 `./scripts/integration gui`，想手动交互时可执行 `./scripts/integration demo`。联调包不含编译环境，也不会更改系统信任库。
+`public` 和 `web` 使用 `dist/yingke` 连接红果。需要模拟数据的图形测试通过 `tests/run.sh` 单独构建 `target/fixture/release/yingke`，启用 `test-fixture` 并嵌入同次发行构建的 `yingke-mpv`。测试程序只连接 `tests/contract.py` 在 127.0.0.1 上启动的临时 HTTPS 服务。正式版没有测试入口。模拟目录、视频与弹幕仅用于回归，不能据此判断真实红果的可用范围。
 
 ```sh
 export RESULTS="$PWD/target/accept-$(date +%s)"
 mkdir -p "$RESULTS/logs"
 set -o pipefail
-python3 -B tests/schema.py
-bash tests/run.sh api | tee "$RESULTS/logs/api.log"
 bash tests/run.sh manual
 bash tests/run.sh business | tee "$RESULTS/logs/business.log"
 bash tests/run.sh preferences
@@ -34,13 +31,11 @@ bash tests/run.sh public
 python3 -B tests/handoff.py "$RESULTS" "$RESULTS/sanitized"
 ```
 
-- `schema` 需要 Python 的 `jsonschema` 4，校验 8 个 GET 请求的参数和虚构响应。修改测试数据后可以先加 `--refresh` 更新 OpenAPI 样例，再运行普通校验。
-- `api` 无需图形桌面。Rust 检查器对本机服务做 18 项检查，包括重复过期、跨集响应和缺少许可声明。还会从接入手册逐字读取两条精简响应，只将示例媒体地址换成本机样片。检查通过只代表声明和媒体头可用。
 - `manual` 在隔离桌面打开模拟服务的剧集目录，分段输入两个中文剧名，分别按回车和点击「搜索」。验证输入、停顿、清空与取消没有额外请求，点选历史词可复用已有结果。整轮只允许一次目录请求、两次搜索请求。只写入提交过的两个词。
-- `business` 运行真实桌面客户端、SQLite、libmpv 和受控 HTTPS 服务。先第 4 集过期重取、弹幕、定位和重启，再第 1 集连播、拒绝响应、关键词搜索、点击选集、剧星及分类翻页。断言浏览时未预取正片、第 2 集的取流请求在第 1 集播完前发出且仅发一次、受限集未读取媒体、数据库没有临时地址或在线弹幕。最后用一份倒序返回的 79 集模拟目录，切换到「73–79」组并点击第 79 集，确认单次加载和集号映射。末集只测试选择，不提供视频。
+- `business` 运行测试版桌面客户端、SQLite、libmpv 和受控 HTTPS 服务。先第 4 集过期重取、弹幕、定位和重启，再第 1 集连播、拒绝响应、关键词搜索、点击选集、剧星及分类翻页。断言浏览时未预取正片、第 2 集的取流请求在第 1 集播完前发出且仅发一次、受限集未读取媒体、数据库没有临时地址或在线弹幕。最后用一份79 集模拟目录，切换到「73–79」组并点击第 79 集，确认单次加载和集号映射。末集只测试选择，不提供视频。
 - `preferences` 在另一份资料中调整优先清晰度，检查画面重新加载后仍保留暂停和进度。再关掉自动连播，检查第 1 集播完后没有请求第 2 集。
-- `public` 需要公网。测试用 `--api` 指向一个只返回 HTTP 501 的回环服务，单独验证官网回退。回环服务不提供剧目或音视频。用映刻在首页搜索框输入《家里家外》的剧 ID，打开详情，点击播放，拖动、退出、重启，检查第 4 集是否缺席，并等首集自然结束后检查第 2 集。测试预期对应当时官网的可用范围。网站变化时应重新核对，不能把联调包的结果填在此项。
-- `handoff.py` 需要 Python 3.11 及以上。先检查日志和浏览器调用记录，再只收集列出的场景、截图和匿名指标，绑定本次 `dist/yingke` 的 SHA-256。仅用于上述隔离测试。不要把日常配置、缓存或完整请求日志打包。
+- `public` 需要公网。在首页输入《家里家外》的剧 ID，打开详情，点击播放，拖动并重启续看。另测不存在的第 80 集，再跳至首集片尾，记录第 2 集播放或受限的实际结果。
+- `handoff.py` 需要 Python 3.11 及以上。检查日志和浏览器调用记录，收集指定场景、截图与匿名指标，分别记录正式程序和测试程序的 SHA-256。只处理上述隔离测试的输出。不要把日常配置、缓存或完整请求日志打包。
 
 ## 隔离桌面
 
@@ -81,12 +76,12 @@ tests/run.sh nh nv
 | niri | 可在当前 niri 会话单独运行下方命令。短时打开一个静音测试窗口，只关闭测试进程自己的窗口，不截屏、不改输出配置 |
 
 ```sh
-python3 -B tests/contract.py dist/yingke niri
+tests/run.sh niri
 ```
 
 ## 生成与复查测试包
 
-在 Arch 上使用已安装的 makepkg、bsdtar 和运行依赖。只在工作区生成文件，测试不执行安装。离线 HTML 根据现有 Markdown、原始主题、Rust 示例、接口样例与报告截图生成。重新生成需安装 Python 的 `markdown-it-py`。直接打开 HTML 无需额外运行时。
+在 Arch 上使用已安装的 makepkg、bsdtar 和运行依赖。只在工作区生成文件，测试不执行安装。离线 HTML 根据现有 Markdown、原始主题与报告截图生成。重新生成需安装 Python 的 `markdown-it-py`。直接打开 HTML 无需额外运行时。
 
 ```sh
 python3 -B scripts/handbook.py
@@ -96,20 +91,20 @@ tests/package.sh
 (cd dist && sha256sum --check SHA256SUMS)
 ```
 
-`tests/package.sh` 检查 Linux、联调、源码和 Arch 四个归档。它解压比较文件，校验桌面入口，逐一启动版本检查，运行联调包的接口断言、第 4 集测试，并在临时桌面打开 demo 窗口，点击第 4 集确认内嵌画面和弹幕，在隔离桌面分别使用解包后的 Linux 和 Arch 程序通过临时 HTTPS 服务播放各自附带的样片。`tests/audit.py` 对解压目录检查资料库、密钥文件、缓存、私有路径和额外视频，核对源码树及文档所指的单文件版摘要。最后从四次解包播放的实际时钟生成 `dist/VERIFIED.md`，并更新 `SHA256SUMS`。
+`tests/package.sh` 检查 Linux、源码和 Arch 三个归档，解压比较文件，核对桌面入口和命令行参数，确认发行程序不包含测试入口。它用临时 HTTPS 服务分别测试 Linux 与 Arch 包内的播放进程。`tests/audit.py` 检查资料库、密钥文件、缓存、私有路径和额外视频，核对源码、历史报告和截图，最后生成 `dist/VERIFIED.md` 并更新 `SHA256SUMS`。
 
 ## 离线文档检查
 
-文档生成后可直接在浏览器打开 `docs/REPORT.html`。页面没有服务端，内嵌 10 张截图、8 套主题和 Rust 源码片段。其余原图和日志位于同目录的 `evidence/0.2.0`，单独复制 HTML 时需要保留该目录才能打开这些补充链接。勾选状态只在当前页面保存。
+文档生成后可直接在浏览器打开 `docs/REPORT.html`。页面没有服务端，内嵌 10 张历史截图和 8 套主题。请保留 `screenshots` 和 `evidence/0.2.0` 两个目录，以便打开高清截图和原始记录。
 
-维护文档时可选用以下断网测试。仅这项自动化需要 Node.js、Playwright Core 和兼容的 Chromium。若本机已能解析 `playwright-core` 且已按默认路径准备其浏览器，可省略对应环境变量。运行客户端、Rust 示例和联调包均无需这些工具。
+维护文档时可选用以下断网测试。仅这项自动化需要 Node.js、Playwright Core 和兼容的 Chromium。若本机已能解析 `playwright-core` 且已按默认路径准备其浏览器，可省略对应环境变量。运行客户端无需这些工具。
 
 ```sh
 PW=/path/to/playwright-core CHROME_BIN=/path/to/chrome-headless-shell \
   node tests/handbook.cjs
 ```
 
-它以 1340、390、320 像素三种宽度检查导航、引用、颜色、截图放大、接口及故障筛选、勾选记录与 Rust 示例。复制操作写入测试页内的临时变量，不触碰桌面剪贴板。
+它以 1340、390、320 像素三种宽度检查导航、引用、颜色、截图放大与命令复制。复制操作写入测试页内的临时变量，不触碰桌面剪贴板。
 
 ## 读数
 

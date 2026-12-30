@@ -19,9 +19,7 @@ logged tests tests/run.sh check
 logged clippy cargo clippy --workspace --all-targets --locked -- -D warnings
 logged probe cargo run --locked -p yingke-hongguo --example probe
 logged site python3 tests/site_check.py
-logged source cargo run --locked -p yingke-hongguo --example in_process
-logged schema python3 -B tests/schema.py
-for suite in api manual business preferences public worker smoke https denied drag motion crash episodes web ime nested fixtures idle switch scale; do
+for suite in manual business preferences public worker smoke https denied drag motion crash episodes web ime nested fixtures idle switch scale; do
     logged "$suite" tests/run.sh "$suite"
 done
 SECONDS_TO_MEASURE=24 logged comparison tests/run.sh nh nv vh vv

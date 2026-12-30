@@ -3,7 +3,6 @@ mod preferences;
 mod watch;
 use crate::{
     icons::*,
-    sources::Source,
     state::{EPISODES_PER_BLOCK, Route as R, State as S},
     theme::{self, Theme},
 };
@@ -12,7 +11,7 @@ use rune::{
     tok::TextStyle,
 };
 use yingke_core::{Show, timestamp};
-use yingke_hongguo::{Category, Chart, Feed, People};
+use yingke_hongguo::{Category, Chart, People};
 
 type T = &'static Theme;
 fn label(s: impl AsRef<str>, n: f32, b: f32, c: Color) -> El {

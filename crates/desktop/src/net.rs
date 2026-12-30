@@ -1,5 +1,4 @@
 //! One network thread. UI navigation cancels work and carries a monotonically increasing id.
-use crate::sources::{Service, Source, connect};
 use lru::LruCache;
 use rune::{Image, ImageCache, ImageLimits, Waker};
 use std::{
@@ -15,6 +14,10 @@ use std::{
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use yingke_core::Episode;
+#[cfg(feature = "test-fixture")]
+use yingke_hongguo::Fixture as Service;
+#[cfg(not(feature = "test-fixture"))]
+use yingke_hongguo::Service;
 use yingke_hongguo::{Chart, CommentPage, DramaSource, Feed, Page, Query};
 
 const DISK: u64 = 256 * 1024 * 1024;
@@ -174,11 +177,7 @@ async fn catalogue_search(
     if sources == 0 {
         return Err(reason.to_string());
     }
-    collected.note = if provider.isolated() {
-        format!("{reason}。仅在当前来源的 {sources} 个缓存列表中匹配。")
-    } else {
-        format!("{reason}。仅在 {sources} 个公开列表和已浏览剧目中匹配。")
-    };
+    collected.note = format!("{reason}。仅在 {sources} 个公开列表和已浏览剧目中匹配。");
     Ok(collected)
 }
 async fn fetch(provider: &Service, q: Query, dir: &Path) -> Reply {
@@ -219,9 +218,7 @@ async fn fetch(provider: &Service, q: Query, dir: &Path) -> Reply {
             | yingke_hongguo::Error::Status(401 | 403 | 429)),
         ) => Err(e.to_string()),
         Err(e) => {
-            if let Query::Search(term, 1) = &q
-                && !provider.isolated()
-            {
+            if let Query::Search(term, 1) = &q {
                 let web = matches!(e, yingke_hongguo::Error::Status(444));
                 let reason = if web {
                     "全站搜索请求被拒绝（HTTP 444）".into()
@@ -252,7 +249,7 @@ pub struct Network {
     pub images: LruCache<String, Image>,
 }
 impl Network {
-    pub fn start(wake: Waker, dir: PathBuf, source: Source, app_data: PathBuf) -> Self {
+    pub fn start(wake: Waker, dir: PathBuf, app_data: PathBuf) -> Self {
         let (tx, requests) = flume::unbounded();
         let (results, rx) = flume::unbounded();
         let cache = ImageCache::new(wake.clone());
@@ -266,7 +263,7 @@ impl Network {
                     return;
                 };
                 rt.block_on(async move {
-                    let provider = connect(&source, app_data).ok();
+                    let provider = Service::new(app_data).ok();
                     let slots = Arc::new(Semaphore::new(2));
                     prune(&dir, DISK);
                     let mut n = 0;
@@ -292,7 +289,7 @@ impl Network {
                                         let _ =
                                             results.send(Update::page(
                                                 id,
-                                                Err("无法初始化数据源，请检查接口地址与连接设置"
+                                                Err("无法初始化红果服务"
                                                     .into()),
                                             ));
                                         wake();

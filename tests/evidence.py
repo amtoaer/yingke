@@ -36,7 +36,7 @@ def write_evidence(suite,logs,output):
             records.extend(safe_lines(f,("player ","display init ","worker error ","niri output ","exit ")))
     save("playback.txt",records)
     checks=[]
-    for script in ["tests","smoke","drag","worker","https","denied","web","switch","nested","episodes","ime","crash","scale","package","source","api","schema","business","preferences","public"]:
+    for script in ["tests","smoke","drag","worker","https","denied","web","switch","nested","episodes","ime","crash","scale","package","business","preferences","public"]:
         f=logs/(script+".log")
         if f.is_file():
             checks.append("["+script+"]")

@@ -2,7 +2,7 @@
 
 ## Working on a change
 
-- Trace the behavior from its owner to its callers and existing tests. Use the [source comparison](docs/SOURCES.md) for data flow and the [integration guide](docs/INTEGRATION.md) for code locations and contracts.
+- Trace the behavior from its owner to its callers and existing tests. Use the [source comparison](docs/SOURCES.md) for data flow and code locations.
 - Briefly describe the smallest patch you intend to make. If a decision would change behavior or architecture outside the request, explain the tradeoff and ask first.
 - Edit existing code in place. Preserve unrelated names, formatting, layout, and behavior. Avoid unsolicited fallbacks, compatibility shims, logging, comments, or configuration.
 - Finish with the change, the checks you ran, and any remaining uncertainty. If you added no test, briefly say why.
@@ -10,8 +10,8 @@
 ## Workspace and crate boundaries
 
 - `yingke-desktop` builds `yingke`. It owns Rune views, navigation, theme selection, network task coordination, playback sessions, and the Wayland surface bridge.
-- `yingke-core` holds shared models, stable media identity, playlist import, playback transitions, and the [private IPC protocol](crates/core/src/ipc.rs).
-- `yingke-hongguo` owns source protocols, parsing, routing, timed comments, and stream resolution. The desktop selects a `DramaSource` in [sources.rs](crates/desktop/src/sources.rs).
+- `yingke-core` holds shared models, stable media identity, playback transitions, and the [private IPC protocol](crates/core/src/ipc.rs).
+- `yingke-hongguo` owns source protocols, parsing, routing, timed comments, and stream resolution. [Service](crates/hongguo/src/service.rs) coordinates the Hongguo website and app.
 - `yingke-store` owns the SQLite library, preferences, history, and ordered writes. `yingke-mpv` is a separate executable and the sole owner of libmpv handles.
 - Keep Rune in the desktop crate and retain the pinned upstream dependency. Keep domain rules, types, and tests together. Expose a small public API through selective re-exports.
 - Start with a private module. A new crate should be independently testable and remove a specific dependency or rebuild. Revisit a split that forces routine edits across crates, extra conversions, or a generic shared crate.
@@ -47,8 +47,8 @@
 ## Protocol and data compatibility
 
 - Keep request and response details in the owning source. Validate input at the boundary. Preserve identifier types, field precedence, paging, empty results, and retry rules unless the task changes them.
-- Keep the website, the optional [business API](docs/business.openapi.json), and local media distinct. Respect source isolation and authorization errors. Resolve streams on demand and keep temporary playback URLs out of durable history.
-- Preserve settings defaults, SQLite schema compatibility, write ordering, and IPC framing. Check both ends of a protocol change. Use stable episode IDs for resume and keep progress scoped to its source.
+- Keep website and app episode identities distinct. Respect authorization errors. Resolve streams on demand and keep temporary playback URLs out of durable history.
+- Preserve settings defaults, SQLite schema compatibility, write ordering, and IPC framing. Check both ends of a protocol change. Use stable series IDs and episode numbers for resume.
 
 ## Proportional testing
 

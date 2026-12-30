@@ -2,7 +2,7 @@
 wait_match 'session=1 ep=4 .*pause=true .*path=Direct' 40
 sleep .8
 snap episode-resume
-python3 - "$log" "$root"/data/yingke/service-*/library.sqlite3 <<'PY'
+python3 - "$log" "$root"/data/yingke/library.sqlite3 <<'PY'
 import re,sys,sqlite3
 with sqlite3.connect(sys.argv[2]) as db:
     row=db.execute("select show_id,episode_id,idx,position,done from progress order by updated desc limit 1").fetchone()
