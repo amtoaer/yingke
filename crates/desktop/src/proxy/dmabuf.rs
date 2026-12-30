@@ -76,23 +76,16 @@ pub fn register_implicit_dmabuf(
         return;
     }
 
-    buffer.set_forward_to_server(false);
-    buffer.set_handler(WlBufferHandlerImpl {
-        shared: Rc::clone(state),
-    });
-
-    state.borrow_mut().buffer_info.insert(
-        buffer.unique_id(),
-        BufferInfo {
-            buffer: Rc::clone(buffer),
-            planes,
-            width: width as u32,
-            height: height as u32,
-            format,
-            // wl_drm does not carry explicit modifier information.
-            modifier: u64::MAX,
-        },
-    );
+    BufferInfo {
+        buffer: Rc::clone(buffer),
+        planes,
+        width: width as u32,
+        height: height as u32,
+        format,
+        // wl_drm does not carry explicit modifier information.
+        modifier: u64::MAX,
+    }
+    .register(state);
 }
 
 pub struct BufferInfo {
@@ -105,6 +98,17 @@ pub struct BufferInfo {
 }
 
 impl BufferInfo {
+    fn register(self, state: &Rc<RefCell<SharedState>>) {
+        self.buffer.set_forward_to_server(false);
+        self.buffer.set_handler(WlBufferHandlerImpl {
+            shared: Rc::clone(state),
+        });
+        state
+            .borrow_mut()
+            .buffer_info
+            .insert(self.buffer.unique_id(), self);
+    }
+
     pub fn to_frame(
         &self,
         buffer_id: u64,
@@ -353,22 +357,15 @@ impl BufferParamsHandler {
             return false;
         }
 
-        buffer.set_forward_to_server(false);
-        buffer.set_handler(WlBufferHandlerImpl {
-            shared: Rc::clone(&self.state),
-        });
-
-        self.state.borrow_mut().buffer_info.insert(
-            buffer.unique_id(),
-            BufferInfo {
-                buffer: Rc::clone(buffer),
-                planes,
-                width: width as u32,
-                height: height as u32,
-                format,
-                modifier: self.modifier.take().unwrap_or(0),
-            },
-        );
+        BufferInfo {
+            buffer: Rc::clone(buffer),
+            planes,
+            width: width as u32,
+            height: height as u32,
+            format,
+            modifier: self.modifier.take().unwrap_or(0),
+        }
+        .register(&self.state);
         true
     }
 }

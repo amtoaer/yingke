@@ -1,6 +1,15 @@
-use super::*;
-use std::collections::HashSet;
-use yingke_core::Person;
+mod detail;
+mod home;
+
+use super::{
+    Layout, R, S, T, btn, button, chip, clip, heading, hint, image, label, line, preferences, role,
+    rule, space, sub,
+};
+use crate::icons::{CROSS, EXPLORE, LEFT, PLAY, RIGHT, SAVE, SAVED};
+use rune::{El, col, el, icon, row};
+use std::{borrow::Borrow, collections::HashSet};
+use yingke_core::{Person, Show, timestamp};
+use yingke_hongguo::{Category, Chart, People};
 
 fn meta(s: &Show) -> String {
     if !s.tags.is_empty() {
@@ -113,156 +122,6 @@ fn launch(s: &S, t: T, x: &Show, k: &str) -> El {
     };
     button(t, k, Some(&PLAY), &title, true, move |s, _| s.resume(&id))
 }
-fn hero(s: &S, t: T, l: &Layout) -> El {
-    let w = l.w;
-    let h = (w / 3.48).clamp(if l.narrow { 192. } else { 225. }, 412.);
-    let count = s.page.banners.len();
-    if count == 0 {
-        return el()
-            .size(w, h)
-            .radius(15.)
-            .fill(t["muted"])
-            .center()
-            .child(hint(t, "正在加载推荐…"));
-    }
-    let x = &s.page.banners[s.banner % count];
-    let url = if !x.wide.is_empty() {
-        &x.wide
-    } else {
-        &x.cover
-    };
-    let bg = image(s, t, &format!("feature-{}", x.id), url, w, h, 15.);
-    let dark = t["media-scrim"];
-    let mut hero = el()
-        .size(w, h)
-        .radius(15.)
-        .clip_rounded(15.)
-        .fill(dark)
-        .child(bg)
-        .child(
-            el().absolute(0., 0.)
-                .size(w, h)
-                .radius(15.)
-                .linear_gradient(
-                    std::f32::consts::FRAC_PI_2,
-                    [
-                        (0., dark.alpha(0.91)),
-                        (0.34, dark.alpha(0.66)),
-                        (0.76, dark.alpha(0.02)),
-                        (1., dark.alpha(0.07)),
-                    ],
-                ),
-        );
-    let pad = if l.narrow { 19. } else { (w * 0.045).min(54.) };
-    let fg = t["media-text"];
-    let xw = if l.narrow { w - 2. * pad } else { w * 0.45 };
-    let size = if l.narrow {
-        24.
-    } else {
-        (w / (x.title.chars().count() as f32 * 2.32).clamp(19., 30.)).clamp(25., 49.)
-    };
-    let title = label(&x.title, size, 720., fg)
-        .w(xw)
-        .wrap()
-        .max_lines(2)
-        .ellipsis("…");
-    let mut actions = row().gap(10.).center_y();
-    let id = x.id.clone();
-    let id2 = id.clone();
-    let watch = s.lib.favorites.contains(&id);
-    let main = role(
-        row()
-            .h(39.)
-            .px(17.)
-            .gap(8.)
-            .center()
-            .radius(8.)
-            .fill(t["media-action"])
-            .child(icon(&PLAY, 15.).color(t["media-ink"]))
-            .child(label("查看详情", 14., 640., t["media-ink"])),
-        t,
-        "hero-detail",
-        &x.title,
-        move |s, _| s.go(R::Detail(id.clone())),
-    );
-    actions = actions.child(main);
-    if !l.narrow || w > 500. {
-        actions = actions.child(role(
-            row()
-                .h(39.)
-                .px(15.)
-                .center()
-                .gap(8.)
-                .radius(8.)
-                .fill(t["media-text"].alpha(0.22))
-                .hover(t["media-text"].alpha(0.32))
-                .child(icon(if watch { &SAVED } else { &SAVE }, 16.).color(fg))
-                .child(label(if watch { "已追剧" } else { "追剧" }, 14., 560., fg)),
-            t,
-            "hero-save",
-            "追剧",
-            move |s, _| s.toggle(&id2),
-        ))
-    }
-    let content = col()
-        .absolute(pad, 0.)
-        .size(xw, h)
-        .justify_center()
-        .gap(if l.narrow { 11. } else { 18. })
-        .child(title)
-        .child(line(
-            x.tags
-                .iter()
-                .take(3)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("   ·   "),
-            14.,
-            480.,
-            t["media-dim"],
-            xw,
-        ))
-        .child(actions);
-    hero = hero.child(content);
-    let mut dots = row()
-        .absolute(0., h - 53.)
-        .w(w)
-        .h(34.)
-        .pr(20.)
-        .gap(7.)
-        .center_y()
-        .justify_end();
-    if !l.narrow {
-        for n in 0..count {
-            dots = dots.child(role(
-                el().size(if s.banner == n { 18. } else { 6. }, 6.)
-                    .radius(3.)
-                    .fill(fg.alpha(if s.banner == n { 1. } else { 0.58 })),
-                t,
-                format!("dot{n}"),
-                "选择推荐",
-                move |s, _| s.banner = n,
-            ));
-        }
-        dots = dots.child(el().w(5.))
-    }
-    for (i, g) in [&LEFT, &RIGHT].into_iter().enumerate() {
-        dots = dots.child(role(
-            row()
-                .size(32., 32.)
-                .radius(16.)
-                .fill(t["media-chip"])
-                .hover(t["media-lower"])
-                .center()
-                .child(icon(g, 16.).color(fg)),
-            t,
-            format!("banner{i}"),
-            if i == 0 { "上一部" } else { "下一部" },
-            move |s, _| s.banner = (s.banner + if i == 0 { count - 1 } else { 1 }) % count,
-        ))
-    }
-    hero.child(dots)
-}
 fn rank_card(s: &S, t: T, x: &Show, n: usize, w: f32, k: &str) -> El {
     let id = x.id.clone();
     let mut content = col()
@@ -296,94 +155,6 @@ fn rank_card(s: &S, t: T, x: &Show, n: usize, w: f32, k: &str) -> El {
         .child(image(s, t, &format!("{k}-art"), &x.cover, 61., 86., 7.))
         .child(content);
     role(b, t, k, &x.title, move |s, _| s.go(R::Detail(id.clone())))
-}
-fn home(s: &S, t: T, l: &Layout) -> El {
-    let group = s.page.items.iter().collect::<Vec<_>>();
-    let mut main = col().w(l.w).gap(31.);
-    if !s.page.banners.is_empty() || s.loading {
-        main = main.child(hero(s, t, l));
-    }
-    if group.is_empty() {
-        return main.child(empty(s, t, l, "推荐暂时不可用", "请稍后重试或搜索剧名"));
-    }
-    let mut head = row()
-        .w(l.w)
-        .h(32.)
-        .center_y()
-        .child(sub(t, "正在热播"))
-        .child(space());
-    if group.len() > l.cols {
-        head = head.child(btn(t, "batch", &LOOP, "换一批", |s, _| s.batch += 1))
-    }
-    head = head.child(chip(t, "all", "查看全部  〉", false, |s, _| {
-        s.go(R::Charts(Chart::Hot, 1))
-    }));
-    let list = group
-        .iter()
-        .cycle()
-        .skip((s.batch * l.cols) % group.len())
-        .take(l.cols.min(group.len()))
-        .copied()
-        .collect::<Vec<_>>();
-    main = main.child(
-        col()
-            .gap(14.)
-            .child(head)
-            .child(grid(s, t, l, &list, "popular")),
-    );
-    if s.page.sections.len() <= 1 {
-        return main;
-    }
-    let mut section = col().w(l.w).gap(15.).child(sub(t, "短剧排行榜"));
-    let cards = if l.narrow { 1 } else { 3 };
-    let width = (l.w + l.gap) / (cards as f32) - l.gap;
-    let mut strip = if l.narrow { col() } else { row() }.gap(l.gap);
-    for (n, chart) in [Chart::Real, Chart::Comic, Chart::Ai]
-        .into_iter()
-        .enumerate()
-    {
-        let title = chart.name();
-        let list = if let Some(rows) = s.page.sections.get(n + 1) {
-            rows
-        } else {
-            continue;
-        };
-        let mut card = col()
-            .w(width)
-            .gap(6.)
-            .radius(12.)
-            .border(1., t["border"])
-            .padding(13.)
-            .child(role(
-                row()
-                    .w(width - 26.)
-                    .h(31.)
-                    .px(3.)
-                    .center_y()
-                    .child(label(title, 16., 650., t["foreground"]))
-                    .child(space())
-                    .child(icon(&RIGHT, 16.).color(t["muted-foreground"])),
-                t,
-                format!("chart-{n}"),
-                title,
-                move |s, _| s.go(R::Charts(chart, 1)),
-            ));
-        for (i, id) in list.iter().take(4).enumerate() {
-            if let Some(x) = s.lib.shows.get(id) {
-                card = card.child(rank_card(
-                    s,
-                    t,
-                    x,
-                    i + 1,
-                    width - 26.,
-                    &format!("hot{n}-{i}"),
-                ))
-            }
-        }
-        strip = strip.child(card);
-    }
-    section = section.child(strip);
-    main.child(section)
 }
 fn empty(s: &S, t: T, l: &Layout, title: &str, msg: &str) -> El {
     col()
@@ -558,8 +329,11 @@ fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
         s.go(R::Actor(id.clone(), 1))
     })
 }
-fn actors(s: &S, t: T, l: &Layout, people: Vec<&Person>) -> El {
-    let columns = (l.w / 113.).floor().max(3.) as usize;
+fn actor_columns(l: &Layout) -> usize {
+    (l.w / 113.).floor().max(3.) as usize
+}
+fn actors(s: &S, t: T, l: &Layout, people: &[impl Borrow<Person>]) -> El {
+    let columns = actor_columns(l);
     let mut out = col().w(l.w).gap(12.);
     for (r, chunk) in people.chunks(columns).enumerate() {
         let mut lane = row().w(l.w).gap(8.);
@@ -567,7 +341,7 @@ fn actors(s: &S, t: T, l: &Layout, people: Vec<&Person>) -> El {
             lane = lane.child(actor(
                 s,
                 t,
-                a,
+                a.borrow(),
                 (l.w + 8.) / columns as f32 - 8.,
                 &format!("who{r}-{i}"),
             ))
@@ -590,333 +364,11 @@ fn stars(s: &S, t: T, l: &Layout, filter: People) -> El {
     }
     out = out.child(tabs);
     if !s.page.actors.is_empty() {
-        out = out.child(actors(s, t, l, s.page.actors.iter().collect()));
+        out = out.child(actors(s, t, l, &s.page.actors));
     } else if !s.loading && s.error.is_none() {
         out = out.child(empty(s, t, l, "暂无上榜演员", "可以切换筛选条件"));
     }
     out.child(pagination(s, t))
-}
-pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: bool) -> El {
-    let count = x.episodes.len();
-    let mut list = col().w(w).gap(9.);
-    let blocks = count.div_ceil(EPISODES_PER_BLOCK);
-    let block = s.block.min(blocks.saturating_sub(1));
-    if blocks > 1 {
-        let mut tabs = row().w(w).center_y().gap(3.);
-        let left = block.saturating_sub(1).min(blocks.saturating_sub(3));
-        if left > 0 {
-            tabs = tabs.child(
-                btn(t, "prev-b", &LEFT, "上一组", move |s, _| {
-                    s.block = left - 1
-                })
-                .size(22., 28.),
-            )
-        }
-        for i in left..(left + 3).min(blocks) {
-            let first = i * EPISODES_PER_BLOCK;
-            let last = (first + EPISODES_PER_BLOCK).min(count) - 1;
-            tabs = tabs.child(
-                chip(
-                    t,
-                    format!("range{i}"),
-                    &format!(
-                        "{}–{}",
-                        x.episodes[first].number(first),
-                        x.episodes[last].number(last)
-                    ),
-                    block == i,
-                    move |s, _| s.block = i,
-                )
-                .px(7.),
-            );
-        }
-        if left + 3 < blocks {
-            tabs = tabs.child(
-                btn(t, "next-b", &RIGHT, "下一组", move |s, _| {
-                    s.block = left + 3
-                })
-                .size(22., 28.),
-            )
-        }
-        list = list.child(tabs);
-    }
-    let cell = (w + 8.) / cols as f32 - 8.;
-    let last = s.lib.history.get(&x.id).and_then(|p| p.locate(x));
-    let first = block * EPISODES_PER_BLOCK;
-    let end = (first + EPISODES_PER_BLOCK).min(count);
-    for start in (first..end).step_by(cols) {
-        let mut lane = row().gap(8.);
-        for idx in start..(start + cols).min(end) {
-            let id = x.id.clone();
-            let now = if watching {
-                s.player.index == idx
-            } else {
-                last == Some(idx)
-            };
-            let c = if now {
-                t["primary-foreground"]
-            } else if s.lib.progress_for(x, idx).is_some_and(|p| p.completed) {
-                t["muted-foreground"]
-            } else {
-                t["foreground"]
-            };
-            let mut b = row()
-                .size(cell, if watching { 37. } else { 40. })
-                .center()
-                .gap(4.)
-                .radius(7.)
-                .help(&x.episodes[idx].title);
-            if now {
-                b = b.fill(t["primary"]);
-                if cell >= 41. {
-                    b = b.child(icon(&PLAY, 10.).color(c))
-                }
-            } else {
-                b = b.fill(t["muted"]).hover(t["selected"])
-            }
-            lane = lane.child(role(
-                b.child(label(x.episodes[idx].number(idx).to_string(), 14., 550., c)),
-                t,
-                format!("episode{idx}"),
-                &x.episodes[idx].title,
-                move |s, _| {
-                    let time = s
-                        .lib
-                        .progress_for(&s.lib.shows[&id], idx)
-                        .filter(|p| s.settings().resume && !p.completed)
-                        .map_or(0., |p| p.position);
-                    if watching && s.player.index == idx {
-                        s.seek(0.);
-                        s.pause(false)
-                    } else {
-                        s.play(&id, idx, time)
-                    }
-                },
-            ));
-        }
-        list = list.child(lane);
-    }
-    list
-}
-fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
-    let Some(x) = s.lib.shows.get(id) else {
-        return empty(s, t, l, "未找到剧集资料", "请稍后重试");
-    };
-    let mut page = col().w(l.w).gap(22.);
-    let small = l.w < 540.;
-    let cw = if small {
-        96.
-    } else {
-        (l.w * 0.23).clamp(155., 226.)
-    };
-    let gap = if small { 16. } else { 27. };
-    let w = l.w - cw - gap;
-    let mut panel = col()
-        .w(w)
-        .gap(if small { 10. } else { 15. })
-        .child(
-            label(
-                &x.title,
-                if small { 21. } else { 28. },
-                680.,
-                t["foreground"],
-            )
-            .w(w)
-            .wrap()
-            .max_lines(2),
-        )
-        .child(line(
-            format!(
-                "{}{}",
-                meta(x),
-                if x.total > 0 && (!x.tags.is_empty() || !x.metric.is_empty()) {
-                    format!("    /    全 {} 集", x.total)
-                } else {
-                    String::new()
-                }
-            ),
-            13.,
-            480.,
-            t["muted-foreground"],
-            w,
-        ));
-    let info = || {
-        label(&x.intro, 14., 450., t["foreground"])
-            .font(TextStyle::new(14., 450.).lh(25.))
-            .w(if small { l.w } else { w })
-            .wrap()
-            .max_lines(if s.expanded { 120 } else { 4 })
-            .ellipsis("…")
-    };
-    if !small && !x.intro.is_empty() {
-        panel = panel.child(info());
-        if x.intro.chars().count() > (w / 14.) as usize * 4 {
-            panel = panel.child(chip(
-                t,
-                "expand",
-                if s.expanded { "收起" } else { "展开剧情" },
-                false,
-                |s, _| s.expanded = !s.expanded,
-            ))
-        }
-    }
-    let actions = row()
-        .gap(10.)
-        .child(launch(s, t, x, "play"))
-        .child(fav(s, t, x, "save"));
-    let header = if small { panel } else { panel.child(actions) };
-    page = page.child(
-        row()
-            .gap(gap)
-            .w(l.w)
-            .child(image(
-                s,
-                t,
-                &format!("cover-{id}"),
-                &x.cover,
-                cw,
-                cw / 0.706,
-                11.,
-            ))
-            .child(header),
-    );
-    if small {
-        page = page.child(
-            row()
-                .gap(10.)
-                .child(launch(s, t, x, "play"))
-                .child(fav(s, t, x, "save")),
-        );
-        if !x.intro.is_empty() {
-            page = page.child(info()).child(chip(
-                t,
-                "expand",
-                if s.expanded { "收起" } else { "展开剧情" },
-                false,
-                |s, _| s.expanded = !s.expanded,
-            ))
-        }
-    }
-    if let Some(group) = &x.group {
-        let mut seasons = s
-            .lib
-            .shows
-            .values()
-            .filter(|other| other.group.as_ref() == Some(group))
-            .collect::<Vec<_>>();
-        if seasons.len() > 1 {
-            seasons.sort_by_cached_key(|s| (yingke_core::numeric(&s.title), s.title.clone()));
-            let buttons = seasons
-                .iter()
-                .enumerate()
-                .map(|(n, y)| {
-                    let key = y.id.clone();
-                    let title = clip(&y.title, 14);
-                    let mut button =
-                        chip(t, format!("season{n}"), &title, y.id == id, move |s, _| {
-                            s.go(R::Detail(key.clone()))
-                        });
-                    if title != y.title {
-                        button = button.help(&y.title).label(&y.title);
-                    }
-                    (title.chars().count(), button)
-                })
-                .collect();
-            page = page.child(sub(t, "同系列")).child(tags(l, buttons))
-        }
-    }
-    if !x.people.is_empty() {
-        let show_all = s.show_all;
-        let more = x.people.len() > (l.w / 113.).floor().max(3.) as usize;
-        let mut heading = row()
-            .w(l.w)
-            .center_y()
-            .child(sub(t, "演职人员"))
-            .child(space());
-        if more {
-            heading = heading.child(chip(
-                t,
-                "all-cast",
-                if show_all { "收起" } else { "全部演员" },
-                false,
-                |s, _| s.show_all = !s.show_all,
-            ))
-        }
-        page = page.child(
-            col().gap(9.).child(heading).child(actors(
-                s,
-                t,
-                l,
-                x.people
-                    .iter()
-                    .take(if show_all {
-                        60
-                    } else {
-                        (l.w / 113.).floor().max(3.) as usize
-                    })
-                    .collect(),
-            )),
-        )
-    }
-    page = page.child(rule(t));
-    let complete = x.episodes_complete();
-    let count = if complete {
-        format!("全 {} 集", x.total)
-    } else if x.total > 0 {
-        format!("已加载 {} / {} 集", x.episodes.len(), x.total)
-    } else {
-        "暂未加载分集".into()
-    };
-    let mut heading = row()
-        .w(l.w)
-        .center_y()
-        .gap(9.)
-        .child(sub(t, "选集"))
-        .child(hint(t, count))
-        .child(space());
-    if !complete && !s.loading && s.error.is_none() {
-        heading = heading.child(chip(t, "reload-episodes", "重新加载", false, |s, _| {
-            s.reload(true)
-        }));
-    }
-    let mut section = col().w(l.w).gap(12.).child(heading);
-    if !x.episodes.is_empty() {
-        section = section.child(episodes(s, t, x, l.w, if l.narrow { 6 } else { 12 }, false));
-    }
-    page = page.child(section);
-    let mut related = s
-        .lib
-        .shows
-        .values()
-        .filter(|item| item.id != x.id)
-        .filter(|other| {
-            other
-                .people
-                .iter()
-                .any(|p| x.people.iter().any(|q| p.id == q.id))
-                || other.tags.iter().any(|tag| x.tags.contains(tag))
-        })
-        .collect::<Vec<_>>();
-    related.sort_by_key(|v| v.title.as_str());
-    if !s.page.related.is_empty() {
-        related = s
-            .page
-            .related
-            .iter()
-            .filter(|item| {
-                !s.lib.shows.get(&item.id).is_some_and(|candidate| {
-                    candidate.group.is_some() && candidate.group == x.group
-                })
-            })
-            .collect();
-    }
-    related.truncate(l.cols);
-    if !related.is_empty() {
-        page = page
-            .child(sub(t, "相关推荐"))
-            .child(grid(s, t, l, &related, "related"))
-    }
-    page
 }
 fn history(s: &S, t: T, l: &Layout) -> El {
     let mut list = col().w(l.w).gap(13.);
@@ -1023,16 +475,11 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
                         ),
                 );
                 if !s.page.actors.is_empty() {
-                    list = list.child(sub(t, "合作演员")).child(actors(
-                        s,
-                        t,
-                        l,
-                        s.page
-                            .actors
-                            .iter()
-                            .take(if l.narrow { 3 } else { 7 })
-                            .collect(),
-                    ));
+                    let people = &s.page.actors;
+                    let count = people.len().min(if l.narrow { 3 } else { 7 });
+                    list = list
+                        .child(sub(t, "合作演员"))
+                        .child(actors(s, t, l, &people[..count]));
                 }
                 list = list.child(sub(
                     t,
@@ -1054,7 +501,7 @@ fn gallery(s: &S, t: T, l: &Layout) -> El {
                 .collect::<Vec<_>>();
             matching.sort_by_key(|p| p.name.as_str());
             if !matching.is_empty() {
-                list = list.child(actors(s, t, l, matching))
+                list = list.child(actors(s, t, l, &matching))
             }
             if s.error.is_some() {
                 list = list.child(hint(t, "以下仅匹配已浏览剧目"))
@@ -1139,11 +586,11 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         b = b.child(hint(t, &s.page.note).w(l.w).wrap())
     }
     b.child(match &s.route {
-        R::Home => home(s, t, l),
+        R::Home => home::view(s, t, l),
         R::Charts(c, _) => charts(s, t, l, *c),
         R::Stars(filter, _) => stars(s, t, l, *filter),
         R::History => history(s, t, l),
-        R::Detail(id) => detail(s, t, l, id),
+        R::Detail(id) => detail::view(s, t, l, id),
         R::Themes | R::Settings | R::Keys => preferences::page(s, t, l),
         _ => gallery(s, t, l),
     })

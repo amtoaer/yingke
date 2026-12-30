@@ -1,7 +1,12 @@
-use super::*;
+use super::{Layout, R, S, T, button, chip, hint, label, role, rule, space, sub};
+use crate::{
+    icons::{APPEARANCE, CHECK, KEYS},
+    theme,
+};
+use rune::{El, col, el, icon, row};
 use yingke_core::{Settings, ipc::Decoder};
 
-pub const HELP: [(&str, &str); 13] = [
+pub(super) const HELP: [(&str, &str); 13] = [
     ("搜索短剧", "Ctrl K"),
     ("设置", "Ctrl ,"),
     ("全屏", "F11 / F"),
@@ -167,7 +172,17 @@ fn choices(
         .child(space())
         .child(list)
 }
-pub fn page(s: &S, t: T, l: &Layout) -> El {
+pub(super) fn decoder_choice(t: T, selected: Decoder, decoder: Decoder) -> El {
+    chip(
+        t,
+        decoder.option(),
+        decoder.label(),
+        selected == decoder,
+        move |s, _| s.set_decoder(decoder),
+    )
+}
+
+pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
     if s.route == R::Themes {
         return themes(s, t, l);
     }
@@ -201,13 +216,7 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
     let w = l.w.min(880.);
     let mut choices_hw = if w < 475. { col() } else { row() }.gap(5.);
     for d in Decoder::ALL {
-        choices_hw = choices_hw.child(chip(
-            t,
-            d.option(),
-            d.label(),
-            cfg.decoder == d,
-            move |s, _| s.set_decoder(d),
-        ));
+        choices_hw = choices_hw.child(decoder_choice(t, cfg.decoder, d));
     }
     col()
         .w(w)
@@ -321,10 +330,7 @@ pub fn page(s: &S, t: T, l: &Layout) -> El {
                 .child(hint(t, "封面、头像与目录快照"))
                 .child(space())
                 .child(button(t, "clean", None, "清理缓存", false, |s, _| {
-                    s.pages.clear();
-                    if let Some(net) = &mut s.net {
-                        net.clear()
-                    }
+                    s.clear_cache();
                 })),
         )
         .child(rule(t))

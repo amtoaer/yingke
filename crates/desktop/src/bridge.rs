@@ -178,11 +178,15 @@ impl Worker {
             first_frame_ms: None,
         })
     }
-    pub fn shutdown(&mut self) {
+    fn request_stop(&mut self) -> Option<Child> {
+        let child = self.child.take()?;
         self.screen.clear();
         self.send(Command::Stop);
         let _ = self.write.shutdown(std::net::Shutdown::Both);
-        if let Some(child) = self.child.take() {
+        Some(child)
+    }
+    pub fn shutdown(&mut self) {
+        if let Some(child) = self.request_stop() {
             reap(child)
         }
     }
@@ -196,11 +200,7 @@ impl Worker {
         }
     }
     fn next_frame_update(&self) -> Option<SurfaceContentUpdate> {
-        let update = self.frames.try_recv().ok()?;
-        if let Some(cb) = update.frame_callbacks {
-            cb.done(self.origin.elapsed().as_millis() as u32);
-        }
-        Some(update.content)
+        Some(self.frames.try_recv().ok()?.into_content(self.origin))
     }
     pub fn discard_frames(&self) {
         while self.next_frame_update().is_some() {}
@@ -251,13 +251,7 @@ fn reap(mut child: Child) {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
-        if self.child.is_none() {
-            return;
-        }
-        self.screen.clear();
-        self.send(Command::Stop);
-        let _ = self.write.shutdown(std::net::Shutdown::Both);
-        if let Some(child) = self.child.take() {
+        if let Some(child) = self.request_stop() {
             let _ = thread::Builder::new()
                 .name("yingke-reap".into())
                 .spawn(move || reap(child));

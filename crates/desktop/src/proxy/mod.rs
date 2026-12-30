@@ -54,13 +54,13 @@ fn send_proxy_event(tx: &flume::Sender<ProxyEvent>, event: ProxyEvent) {
     let _ = tx.send(event);
 }
 
-pub struct FrameCallbacks {
+struct FrameCallbacks {
     callback_batch_id: u64,
     event_tx: flume::Sender<ProxyEvent>,
 }
 
 impl FrameCallbacks {
-    pub fn done(self, time_ms: u32) {
+    fn done(self, time_ms: u32) {
         send_proxy_event(
             &self.event_tx,
             ProxyEvent::FrameDone {
@@ -100,8 +100,17 @@ pub enum SurfaceContentUpdate {
 }
 
 pub struct SurfaceUpdate {
-    pub content: SurfaceContentUpdate,
-    pub frame_callbacks: Option<FrameCallbacks>,
+    content: SurfaceContentUpdate,
+    frame_callbacks: Option<FrameCallbacks>,
+}
+
+impl SurfaceUpdate {
+    pub fn into_content(self, origin: std::time::Instant) -> SurfaceContentUpdate {
+        if let Some(callbacks) = self.frame_callbacks {
+            callbacks.done(origin.elapsed().as_millis() as u32);
+        }
+        self.content
+    }
 }
 
 /// A per-worker queue. The proxy must never block while the compositor owns
@@ -122,10 +131,8 @@ impl FrameSink {
                 }
                 Err(flume::TrySendError::Full(v)) => {
                     update = v;
-                    if let Ok(old) = self.evict.try_recv()
-                        && let Some(cb) = old.frame_callbacks
-                    {
-                        cb.done(self.start.elapsed().as_millis() as u32);
+                    if let Ok(old) = self.evict.try_recv() {
+                        old.into_content(self.start);
                     }
                 }
                 Err(flume::TrySendError::Disconnected(_)) => break,
@@ -315,11 +322,11 @@ fn handle_proxy_event(shared: &Rc<RefCell<SharedState>>, event: ProxyEvent) {
 }
 
 fn handle_viewport_update(shared: &Rc<RefCell<SharedState>>, width: i32, height: i32, scale: f64) {
-    shared.borrow_mut().configure_toplevels(width, height);
-    shared.borrow_mut().scale = scale;
-    shared.borrow_mut().viewport = (width, height);
-    let scale_120 = (scale * 120.0).round() as u32;
-    shared.borrow_mut().update_fractional_scales(scale_120);
+    let mut state = shared.borrow_mut();
+    state.configure_toplevels(width, height);
+    state.scale = scale;
+    state.viewport = (width, height);
+    state.update_fractional_scales((scale * 120.0).round() as u32);
 }
 
 async fn run_client(
@@ -435,4 +442,62 @@ pub fn serve_client(
         }
     };
     runtime.block_on(run_client(state, shared, event_rx, viewport_rx));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        DmabufFrame, FrameCallbacks, FrameSink, ProxyEvent, SurfaceContentUpdate, SurfaceUpdate,
+    };
+
+    #[test]
+    fn eviction_finishes_callbacks_and_only_releases_the_displaced_frame() {
+        let (tx, frames) = flume::bounded(1);
+        let sink = FrameSink {
+            tx,
+            evict: frames.clone(),
+            wake: std::sync::Arc::new(|| {}),
+            start: std::time::Instant::now(),
+        };
+        let (events, rx) = flume::unbounded();
+        for id in [1, 2] {
+            sink.push(SurfaceUpdate {
+                content: SurfaceContentUpdate::Frame(DmabufFrame {
+                    width: 1,
+                    height: 1,
+                    format: 0,
+                    modifier: 0,
+                    planes: vec![],
+                    buffer_id: id,
+                    event_tx: events.clone(),
+                }),
+                frame_callbacks: Some(FrameCallbacks {
+                    callback_batch_id: id,
+                    event_tx: events.clone(),
+                }),
+            });
+        }
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(ProxyEvent::FrameDone {
+                callback_batch_id: 1,
+                ..
+            })
+        ));
+        assert!(matches!(rx.try_recv(), Ok(ProxyEvent::ReleaseBuffer(1))));
+        assert!(rx.is_empty());
+
+        let frame = frames.try_recv().unwrap().into_content(sink.start);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(ProxyEvent::FrameDone {
+                callback_batch_id: 2,
+                ..
+            })
+        ));
+        assert!(rx.is_empty());
+        drop(frame);
+        assert!(matches!(rx.try_recv(), Ok(ProxyEvent::ReleaseBuffer(2))));
+        assert!(rx.is_empty());
+    }
 }

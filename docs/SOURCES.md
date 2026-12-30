@@ -51,7 +51,8 @@
 | 官网页面与公开播放入口 | `crates/hongguo/src/lib.rs` 中的 `Provider::fetch` 和 `play.rs` 中的 `Provider::watch` |
 | App 搜索、分类、榜单与演员 | `crates/hongguo/src/app/catalogue.rs` 中的 `page_search`、`page_catalog`、`page_rank`、`page_stars` 和 `page_actor` |
 | App 分集、播放与弹幕 | `app/catalogue.rs` 中的 `detail`、`app/playback.rs` 中的 `resolve_stream` 和 `app/comments.rs` 中的 `comments_impl` |
-| 播放和续看 | `crates/desktop/src/playback.rs` 管理播放会话，`yingke-store` 保存追剧、进度和偏好 |
+| 导航和选集 | `crates/desktop/src/state/navigation.rs` 管理路由与页面缓存，`ui/episodes.rs` 负责详情页和播放页的分组选集 |
+| 播放和续看 | `crates/desktop/src/playback/session.rs` 管理会话与预取，`playback/poll.rs` 处理播放事件，`yingke-store` 保存追剧、进度和偏好 |
 
 ## 请求优先级对照
 
