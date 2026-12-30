@@ -775,7 +775,11 @@ pub fn view(s: &S, t: T, width: f32, height: f32) -> El {
                 true,
                 |s, _| s.restart(s.options.window, false),
             ));
-            if !x.local() && !x.has_catalogue() && !s.options.isolated && c.failed.is_some() {
+            if !x.local()
+                && !x.has_catalogue()
+                && !s.options.source.isolated()
+                && c.failed.is_some()
+            {
                 let series = x.id.clone();
                 let idx = p.index;
                 let open = button(

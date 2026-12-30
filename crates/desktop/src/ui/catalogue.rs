@@ -120,11 +120,10 @@ fn launch(s: &S, t: T, x: &Show, k: &str) -> El {
     } else if let Some(p) = resume.filter(|_| s.settings().resume) {
         let current = linked.unwrap_or(x);
         if !current.episodes.is_empty() {
-            let (idx, _) = p.resume(current);
-            if p.completed && idx == 0 {
-                "重新播放".into()
-            } else {
-                format!("续看第 {} 集", current.episodes[idx].number(idx))
+            match p.resume_target(current) {
+                None => "选择分集".into(),
+                Some((0, _)) if p.completed => "重新播放".into(),
+                Some((idx, _)) => format!("续看第 {} 集", current.episodes[idx].number(idx)),
             }
         } else if p.completed && p.index + 1 >= current.total as usize {
             "重新播放".into()
@@ -533,8 +532,12 @@ fn categories(s: &S, t: T, l: &Layout, c: Category, g: &str) -> El {
 }
 fn charts(s: &S, t: T, l: &Layout, chart: Chart) -> El {
     let mut out = col().w(l.w).gap(15.);
-    let buttons = Chart::ALL
-        .into_iter()
+    let buttons = s
+        .options
+        .source
+        .charts()
+        .iter()
+        .copied()
         .map(|x| {
             (
                 x.name().chars().count(),
@@ -588,14 +591,14 @@ fn actor(s: &S, t: T, a: &Person, w: f32, key: &str) -> El {
             d,
             d / 2.,
         ))
-        .child(label(
-            clip(&a.name, ((w - 3.) / 14.) as usize),
-            14.,
-            590.,
-            t["foreground"],
-        ));
+        .child(
+            label(&a.name, 14., 590., t["foreground"])
+                .max_w(w)
+                .max_lines(1)
+                .ellipsis("…"),
+        );
     if !a.role.is_empty() {
-        b = b.child(hint(t, clip(&a.role, ((w - 5.) / 13.) as usize)))
+        b = b.child(hint(t, &a.role).max_w(w).max_lines(1).ellipsis("…"))
     }
     role(b, t, key, &a.name, move |s, _| {
         s.go(R::Actor(id.clone(), 1))
@@ -621,7 +624,7 @@ fn actors(s: &S, t: T, l: &Layout, people: Vec<&Person>) -> El {
 }
 fn stars(s: &S, t: T, l: &Layout) -> El {
     let mut out = col().w(l.w).gap(22.);
-    if s.options.api.is_some()
+    if s.options.source.has_catalogue()
         && let R::Stars(filter, _) = s.route
     {
         let mut tabs = row().gap(8.);
@@ -636,13 +639,11 @@ fn stars(s: &S, t: T, l: &Layout) -> El {
         }
         out = out.child(tabs);
         if !s.page.actors.is_empty() {
-            return out
-                .child(actors(s, t, l, s.page.actors.iter().collect()))
-                .child(pagination(s, t));
+            out = out.child(actors(s, t, l, s.page.actors.iter().collect()));
+        } else if !s.loading && s.error.is_none() {
+            out = out.child(empty(s, t, l, "暂无上榜演员", "可以切换筛选条件"));
         }
-        if s.loading || s.error.is_some() {
-            return out;
-        }
+        return out.child(pagination(s, t));
     }
     let mut seen = HashSet::new();
     for (i, x) in s.page.items.iter().enumerate() {
@@ -671,7 +672,7 @@ fn stars(s: &S, t: T, l: &Layout) -> El {
             .child(actors(s, t, l, people))
             .child(rule(t));
     }
-    if seen.is_empty() {
+    if seen.is_empty() && !s.loading && s.error.is_none() {
         out = out.child(empty(
             s,
             t,
@@ -724,7 +725,7 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
         list = list.child(tabs);
     }
     let cell = (w + 8.) / cols as f32 - 8.;
-    let progress = s.lib.history.get(&x.id);
+    let last = s.lib.history.get(&x.id).and_then(|p| p.locate(x));
     for start in (block * 24..(block * 24 + 24).min(count)).step_by(cols) {
         let mut lane = row().gap(8.);
         for idx in start..(start + cols).min(count).min(block * 24 + 24) {
@@ -732,15 +733,11 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
             let now = if watching {
                 s.player.index == idx
             } else {
-                progress.is_some_and(|p| p.episode_id == x.episodes[idx].id)
+                last == Some(idx)
             };
             let c = if now {
                 t["primary-foreground"]
-            } else if s
-                .lib
-                .episode(&id, &x.episodes[idx].id)
-                .is_some_and(|p| p.completed)
-            {
+            } else if s.lib.progress_for(x, idx).is_some_and(|p| p.completed) {
                 t["muted-foreground"]
             } else {
                 t["foreground"]
@@ -767,7 +764,7 @@ pub(super) fn episodes(s: &S, t: T, x: &Show, w: f32, cols: usize, watching: boo
                 move |s, _| {
                     let time = s
                         .lib
-                        .episode(&id, &s.lib.shows[&id].episodes[idx].id)
+                        .progress_for(&s.lib.shows[&id], idx)
                         .filter(|p| s.settings().resume && !p.completed)
                         .map_or(0., |p| p.position);
                     if watching && s.player.index == idx {
@@ -988,7 +985,7 @@ fn detail(s: &S, t: T, l: &Layout, id: &str) -> El {
         let key2 = key.clone();
         let web = id.to_string();
         let mut controls = row().gap(10.);
-        if !s.options.isolated {
+        if !s.options.source.isolated() {
             controls = controls.child(button(
                 t,
                 "web",
@@ -1273,7 +1270,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     let title = match &s.route {
         R::Library(..) => "分类",
         R::Charts(..) => "短剧排行榜",
-        R::Stars(..) if s.options.api.is_none() => "热播剧主演",
+        R::Stars(..) if !s.options.source.has_catalogue() => "热播剧主演",
         R::Stars(..) => "剧星榜",
         R::Saved => "我的追剧",
         R::Local => "本地片库",
@@ -1309,7 +1306,11 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
         && !s.loading
         && matches!(s.route, R::Detail(..) | R::Home | R::Search(..))
     {
-        b = b.child(hint(t, "来源  ·  已配置的剧集服务"))
+        let label = match s.options.source {
+            Source::App { .. } => "来源  ·  红果 App",
+            _ => "来源  ·  已配置的剧集服务",
+        };
+        b = b.child(hint(t, label))
     }
     if let Some(e) = &s.error {
         b = b.child(
@@ -1328,7 +1329,7 @@ pub fn body(s: &S, t: T, l: &Layout) -> El {
     } else if s.loading && !matches!(s.route, R::Home) {
         b = b.child(hint(
             t,
-            if s.options.isolated {
+            if s.options.source.isolated() {
                 "正在获取剧集资料…"
             } else {
                 "正在获取红果资料…"

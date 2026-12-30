@@ -1,10 +1,70 @@
 //! Desktop composition root for the optional authorized catalogue.
 //! See docs/INTEGRATION.md for the JSON and in-process paths.
-use std::path::PathBuf;
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    path::{Path, PathBuf},
+};
 use yingke_core::Episode;
 use yingke_hongguo::{
-    Api, AppSource, CommentPage, DramaSource, Error, Page, Query, Service as HongguoService, Stream,
+    Api, AppSource, Chart, CommentPage, DramaSource, Error, Page, Query, Service as HongguoService,
+    Stream,
 };
+
+#[derive(Clone, Default)]
+pub(crate) enum Source {
+    #[default]
+    Website,
+    App {
+        only: bool,
+    },
+    Api {
+        root: String,
+        only: bool,
+    },
+}
+
+impl Source {
+    pub(crate) fn isolated(&self) -> bool {
+        matches!(
+            self,
+            Self::App { only: true } | Self::Api { only: true, .. }
+        )
+    }
+
+    pub(crate) fn has_catalogue(&self) -> bool {
+        !matches!(self, Self::Website)
+    }
+
+    pub(crate) fn charts(&self) -> &'static [Chart] {
+        if self.isolated() {
+            &[Chart::Hot, Chart::Real, Chart::Comic, Chart::Ai]
+        } else {
+            &Chart::ALL
+        }
+    }
+
+    pub(crate) fn paths(&self, data: &Path, cache: &Path) -> (PathBuf, PathBuf) {
+        let mode = match self {
+            Self::Website => "website",
+            Self::App { only: true } => "app",
+            Self::App { only: false } => "mixed",
+            Self::Api { root, only } => {
+                let mut hash = DefaultHasher::new();
+                (root.trim_end_matches('/'), *only).hash(&mut hash);
+                let id = hash.finish();
+                return (
+                    data.join(format!("service-{id:016x}"))
+                        .join("library.sqlite3"),
+                    cache.join(format!("catalogue-{id:016x}")),
+                );
+            }
+        };
+        (
+            data.join("library.sqlite3"),
+            cache.join("catalogue-v3").join(mode),
+        )
+    }
+}
 
 #[derive(Clone)]
 pub(crate) enum Service {
@@ -48,16 +108,12 @@ impl DramaSource for Service {
     }
 }
 
-pub(crate) fn connect(
-    root: Option<&str>,
-    isolated: bool,
-    app: bool,
-    app_data: PathBuf,
-) -> Result<Service, Error> {
-    if app {
-        let source = AppSource::new(app_data)?;
-        return HongguoService::with_source(Some(source), isolated).map(Service::App);
+pub(crate) fn connect(source: &Source, app_data: PathBuf) -> Result<Service, Error> {
+    match source {
+        Source::Website => HongguoService::new(None, false).map(Service::Api),
+        Source::Api { root, only } => HongguoService::new(Some(root), *only).map(Service::Api),
+        Source::App { only } => {
+            HongguoService::with_source(Some(AppSource::new(app_data)?), *only).map(Service::App)
+        }
     }
-    let api = root.map(Api::new).transpose()?;
-    HongguoService::with_source(api, isolated).map(Service::Api)
 }

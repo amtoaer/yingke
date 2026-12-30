@@ -1,5 +1,5 @@
 //! One network thread. UI navigation cancels work and carries a monotonically increasing id.
-use crate::sources::{Service, connect};
+use crate::sources::{Service, Source, connect};
 use lru::LruCache;
 use rune::{Image, ImageCache, ImageLimits, Waker};
 use std::{
@@ -170,7 +170,11 @@ async fn catalogue_search(
     if sources == 0 {
         return Err(reason.to_string());
     }
-    collected.note = format!("{reason}。仅在 {sources} 个公开列表、已浏览剧目和本地片库中匹配。");
+    collected.note = if provider.isolated() {
+        format!("{reason}。仅在当前来源的 {sources} 个缓存列表中匹配。")
+    } else {
+        format!("{reason}。仅在 {sources} 个公开列表、已浏览剧目和本地片库中匹配。")
+    };
     Ok(collected)
 }
 async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply {
@@ -179,7 +183,12 @@ async fn fetch(provider: &Service, q: Query, dir: &Path, offline: bool) -> Reply
         read(&cache, 4_000_000)
             .and_then(|b| serde_json::from_slice::<Page>(&b).ok())
             .map(|mut p| {
-                p.note = "当前显示缓存，联网后刷新可获取分集".into();
+                p.note = if matches!(q, Query::Detail(_)) {
+                    "当前显示缓存，联网后刷新可获取分集"
+                } else {
+                    "当前显示缓存，联网后可刷新"
+                }
+                .into();
                 p.source = Feed::Cached;
                 p
             })
@@ -247,19 +256,9 @@ impl Network {
         wake: Waker,
         dir: PathBuf,
         offline: bool,
-        endpoint: Option<String>,
-        isolated: bool,
-        app: bool,
+        source: Source,
         app_data: PathBuf,
     ) -> Self {
-        let dir = if let Some(ref service) = endpoint {
-            dir.with_file_name(format!(
-                "catalogue-{:016x}",
-                key((service.trim_end_matches('/'), isolated))
-            ))
-        } else {
-            dir
-        };
         let (tx, requests) = flume::unbounded();
         let (results, rx) = flume::unbounded();
         let cache = ImageCache::new(wake.clone());
@@ -273,7 +272,7 @@ impl Network {
                     return;
                 };
                 rt.block_on(async move {
-                    let provider = connect(endpoint.as_deref(), isolated, app, app_data).ok();
+                    let provider = connect(&source, app_data).ok();
                     let slots = Arc::new(Semaphore::new(2));
                     prune(&dir, DISK);
                     let mut n = 0;

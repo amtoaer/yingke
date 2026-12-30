@@ -462,8 +462,6 @@ impl State {
         };
         let pos = Progress {
             episode_id: ep.id.clone(),
-            // History captions use the source number, even with missing entries.
-            // Resume resolves the stable episode_id against the fresh list.
             index: ep.number(p.index).saturating_sub(1) as usize,
             position: if p.clock.ended {
                 p.clock.duration

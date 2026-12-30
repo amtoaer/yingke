@@ -79,7 +79,8 @@ bash scripts/build-bytevc2.sh
 
 ## 数据与故障定位
 
-- 本地数据库默认为 `~/.local/share/yingke/library.sqlite3`，目录和海报缓存默认为 `~/.cache/yingke/catalogue-v2`。支持 XDG_DATA_HOME 和 XDG_CACHE_HOME。历史记录、追剧、最近搜索和主题保存在本机，清理封面缓存不删除历史。
+- 官网、`--app` 和 `--app-only` 共用 `~/.local/share/yingke/library.sqlite3`，目录和海报分别缓存在 `~/.cache/yingke/catalogue-v3/` 下的 `website`、`mixed` 和 `app` 目录。旧版混合缓存不再读取。支持 XDG_DATA_HOME 和 XDG_CACHE_HOME。清理当前来源的缓存不删除历史记录、追剧、最近搜索和主题。
+- 切换来源后先按原分集 ID 续看。官网和 App 的分集 ID 不同时，仅在同一部剧中按唯一的实际集号恢复。当前来源缺集时需手动选集。
 - `--offline` 关闭目录联网、官网跳转及 HTTPS 片单播放。`--local` 与 `--history` 可直达对应页面。`--paused` 使首集暂停起播。网络错误可在页面重试。
 - 可设 `YINGKE_METRICS=1` 启用播放统计。未默认启用。报告时请只分享去掉私人路径、查询参数及用户数据的片段。
 - 设计有 8 套主题，颜色由 `assets/themes.json` 的 45 个语义色驱动，跟随系统时切换同一组明暗配色。

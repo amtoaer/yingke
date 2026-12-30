@@ -36,6 +36,22 @@ impl Library {
     pub fn episode(&self, id: &str, episode: &str) -> Option<&Progress> {
         self.episodes.get(id)?.get(episode)
     }
+    pub fn progress_for(&self, show: &Show, index: usize) -> Option<&Progress> {
+        let ep = show.episodes.get(index)?;
+        let saved = self.episodes.get(&show.id)?;
+        let exact = saved.get(&ep.id);
+        if !ep.remote() {
+            return exact;
+        }
+        let number = ep.number(index);
+        saved
+            .values()
+            .filter(|p| p.index.checked_add(1) == Some(number as usize))
+            .filter(|p| exact.is_none_or(|old| p.updated > old.updated))
+            .filter(|p| p.locate(show) == Some(index))
+            .max_by_key(|p| p.updated)
+            .or(exact)
+    }
     pub fn update(&mut self, id: &str, p: Progress) {
         let saved = self.episodes.entry(id.to_owned()).or_default();
         if saved
@@ -368,6 +384,37 @@ mod tests {
         drop(c);
         assert!(matches!(Db::open(&path), Err(Error::Newer)));
         std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn selecting_an_episode_uses_its_latest_position_across_sources() {
+        use yingke_core::{Episode, Media};
+        let show = Show {
+            id: "9000001".into(),
+            episodes: vec![Episode {
+                id: "908804".into(),
+                title: String::new(),
+                source: Media::Catalogue { number: 4 },
+            }],
+            ..Default::default()
+        };
+        let mut lib = Library::default();
+        for (id, updated, position) in [
+            ("908804", 1, 5.),
+            ("public:9000001:4", 2, 37.),
+            ("908804", 3, 50.),
+        ] {
+            lib.update(
+                &show.id,
+                Progress {
+                    episode_id: id.into(),
+                    index: 3,
+                    updated,
+                    position,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(lib.progress_for(&show, 0).unwrap().position, position);
+        }
     }
     #[test]
     fn separate_progress_for_episodes() {

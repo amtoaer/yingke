@@ -1,6 +1,7 @@
 use crate::{
     net::{Network, Update},
     playback::Player,
+    sources::Source,
 };
 use rune::{FileDialogOptions, TextEdit, Tx, Waker};
 use std::{
@@ -74,19 +75,19 @@ pub struct Options {
     pub decoder: Option<Decoder>,
     pub page: Route,
     pub paused: bool,
-    pub api: Option<String>,
-    pub app: bool,
-    pub isolated: bool,
+    pub source: Source,
     /// One-based remote episode. Zero means resume after fetching a fresh detail page.
     pub watch: Option<usize>,
 }
 impl Options {
     pub fn parse() -> Self {
+        Self::from_args(std::env::args_os().skip(1))
+    }
+    fn from_args(mut args: impl Iterator<Item = std::ffi::OsString>) -> Self {
         let mut o = Self {
             metrics: std::env::var_os("YINGKE_METRICS").is_some(),
             ..Self::default()
         };
-        let mut args = std::env::args_os().skip(1);
         while let Some(arg) = args.next() {
             match arg.to_str() {
                 Some("--") => {
@@ -94,16 +95,18 @@ impl Options {
                     break;
                 }
                 Some("--api" | "--api-only") => {
-                    o.isolated = arg == "--api-only";
-                    o.api = Some(
-                        args.next()
+                    o.source = Source::Api {
+                        only: arg == "--api-only",
+                        root: args
+                            .next()
                             .and_then(|v| v.into_string().ok())
                             .unwrap_or_default(),
-                    );
+                    };
                 }
                 Some("--app" | "--app-only") => {
-                    o.isolated = arg == "--app-only";
-                    o.app = true;
+                    o.source = Source::App {
+                        only: arg == "--app-only",
+                    };
                 }
                 Some("--stars") => o.page = Route::Stars(People::All, 1),
                 Some("--catalog") => o.page = Route::Library(Category::Real, String::new(), 1),
@@ -197,18 +200,12 @@ impl State {
         let options = Options::parse();
         let dirs =
             directories::ProjectDirs::from("org", "yingke", "yingke").expect("找不到用户目录");
-        let mut data = dirs.data_dir().to_owned();
-        if let Some(service) = &options.api {
-            use std::hash::{DefaultHasher, Hash, Hasher};
-            let mut hash = DefaultHasher::new();
-            (service.trim_end_matches('/'), options.isolated).hash(&mut hash);
-            data = data.join(format!("service-{:016x}", hash.finish()));
-        }
-        let (store, lib) = Store::start(&data.join("library.sqlite3")).unwrap_or_else(|e| {
+        let (db, cache) = options.source.paths(dirs.data_dir(), dirs.cache_dir());
+        let (store, lib) = Store::start(&db).unwrap_or_else(|e| {
             eprintln!("映刻启动失败 · {e}");
             std::process::exit(1)
         });
-        Self::init(options, store, lib, dirs.cache_dir().join("catalogue-v2"))
+        Self::init(options, store, lib, cache)
     }
     fn init(options: Options, store: Store, lib: Library, cache_dir: PathBuf) -> Self {
         let route = options.page.clone();
@@ -270,9 +267,7 @@ impl State {
             wake,
             self.cache_dir.clone(),
             self.options.offline,
-            self.options.api.clone(),
-            self.options.isolated,
-            self.options.app,
+            self.options.source.clone(),
             directories::ProjectDirs::from("org", "yingke", "yingke")
                 .map(|dirs| dirs.data_dir().join("app"))
                 .unwrap_or_else(|| self.cache_dir.join("app")),
@@ -569,7 +564,7 @@ impl State {
                     && (self.options.offline
                         || !self.page.note.is_empty()
                         || self.error.is_some())
-                    && !self.options.isolated =>
+                    && !self.options.source.isolated() =>
             {
                 let mut result = self.page.items.iter().collect::<Vec<_>>();
                 let mut seen = result.iter().map(|x| &x.id).collect::<HashSet<_>>();
@@ -794,11 +789,20 @@ impl State {
             return;
         };
         let (idx, pos) = if n == 0 {
-            self.lib
-                .history
-                .get(id)
-                .filter(|_| self.settings().resume)
-                .map_or((0, 0.), |p| p.resume(show))
+            if let Some(saved) = self.lib.history.get(id).filter(|_| self.settings().resume) {
+                let Some(target) = saved.resume_target(show) else {
+                    let last = saved.index.saturating_add(1);
+                    let message = format!("上次看到第 {last} 集，当前来源无法自动续看，请重新选集");
+                    if !matches!(&self.route, Route::Detail(current) if current == id) {
+                        self.go(Route::Detail(id.into()));
+                    }
+                    self.notify(message);
+                    return;
+                };
+                target
+            } else {
+                (0, 0.)
+            }
         } else if let Some(idx) = show.episode_number(n as u32) {
             (idx, 0.)
         } else {
@@ -917,6 +921,89 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap()
     }
     #[test]
+    fn sources_scope_cache_history_and_available_charts() {
+        let parse = |args: &[&str]| Options::from_args(args.iter().map(Into::into)).source;
+        let paths = |s: &Source| s.paths(Path::new("data"), Path::new("cache"));
+        let site = parse(&[]);
+        let mixed = parse(&["--app"]);
+        let app = parse(&["--app-only"]);
+        let api = parse(&["--api", "https://example.test"]);
+        let only = parse(&["--api-only", "https://example.test"]);
+        assert!(!site.has_catalogue());
+        for source in [&mixed, &app, &api, &only] {
+            assert!(source.has_catalogue());
+        }
+        for source in [&site, &mixed, &api] {
+            assert_eq!(source.charts(), Chart::ALL);
+        }
+        for source in [&app, &only] {
+            assert_eq!(
+                source.charts(),
+                [Chart::Hot, Chart::Real, Chart::Comic, Chart::Ai]
+            );
+        }
+        let (db, _) = paths(&site);
+        assert_eq!(db, paths(&mixed).0);
+        assert_eq!(db, paths(&app).0);
+        assert_ne!(db, paths(&api).0);
+        assert_ne!(paths(&api).0, paths(&only).0);
+        assert_eq!(
+            paths(&api),
+            paths(&parse(&["--api", "https://example.test/"]))
+        );
+        assert_ne!(
+            paths(&api).0,
+            paths(&parse(&["--api", "https://other.test"])).0
+        );
+        let caches: HashSet<_> = [&site, &mixed, &app, &api, &only]
+            .map(|s| paths(s).1)
+            .into();
+        assert_eq!(caches.len(), 5);
+    }
+    #[test]
+    fn fresh_detail_resumes_its_real_episode_or_waits_for_selection() {
+        use yingke_core::{Episode, Media, Progress};
+        harness("resume-switch", |s, _| {
+            s.options.offline = false;
+            let id = "9000001";
+            s.lib.update(
+                id,
+                Progress {
+                    episode_id: "public:9000001:4".into(),
+                    index: 3,
+                    position: 37.,
+                    ..Default::default()
+                },
+            );
+            s.go(Route::Detail(id.into()));
+            let mut show = Show {
+                id: id.into(),
+                total: 4,
+                ..Default::default()
+            };
+            for number in [1, 4] {
+                show.episodes.push(Episode {
+                    id: format!("90880{number}"),
+                    title: String::new(),
+                    source: Media::Catalogue { number },
+                });
+                s.options.watch = Some(0);
+                let page = Page {
+                    items: vec![show.clone()],
+                    ..Default::default()
+                };
+                assert!(s.apply_update(Update::page(s.generation, Ok(page))));
+                if number == 1 {
+                    assert_eq!(s.route, Route::Detail(id.into()));
+                    assert!(s.alert.as_ref().unwrap().0.contains("第 4 集"));
+                }
+            }
+            assert_eq!(s.route, Route::Player);
+            assert_eq!(s.player.index, 1);
+            assert_eq!(s.player.clock.time, 37.);
+        });
+    }
+    #[test]
     fn only_recent_and_explicit_submissions_change_search_results() {
         harness("manual-search", |s, _| {
             s.submit_search("  暮色列车  ");
@@ -1022,7 +1109,7 @@ mod tests {
             assert!(s.list().is_empty());
             s.page.note = "当前只检索公开目录和本地片库".into();
             assert_eq!(s.list().len(), 1);
-            s.options.isolated = true;
+            s.options.source = Source::App { only: true };
             assert!(s.list().is_empty());
         })
     }

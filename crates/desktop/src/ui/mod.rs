@@ -3,6 +3,7 @@ mod preferences;
 mod watch;
 use crate::{
     icons::*,
+    sources::Source,
     state::{Route as R, State as S},
     theme::{self, Theme},
 };
@@ -284,7 +285,11 @@ fn side(s: &S, t: T, sw: f32, h: f32, top: f32) -> El {
             matches!(s.route, R::Charts(..)),
         ))
         .child(mk(
-            "剧星榜",
+            if s.options.source.has_catalogue() {
+                "剧星榜"
+            } else {
+                "热播剧主演"
+            },
             &STARS,
             R::Stars(People::All, 1),
             matches!(s.route, R::Stars(..) | R::Actor(..)),

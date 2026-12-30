@@ -106,6 +106,7 @@ impl Show {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Progress {
     pub episode_id: String,
+    /// Zero-based episode number, even if the published list has gaps.
     pub index: usize,
     pub position: f64,
     pub duration: f64,
@@ -122,20 +123,53 @@ impl Progress {
             0.
         }
     }
-    pub fn resume(&self, show: &Show) -> (usize, f64) {
-        if let Some(i) = show.episode_index(&self.episode_id) {
-            if self.completed {
-                if let Some(next) = show.next_episode(i) {
-                    (next, 0.)
-                } else {
-                    (0, 0.)
-                }
-            } else {
-                (i, self.position.max(0.))
-            }
-        } else {
-            (0, 0.)
+    fn other_source_matches(&self, series: &str, ep: &Episode) -> bool {
+        let Some(n) = u32::try_from(self.index)
+            .ok()
+            .and_then(|i| i.checked_add(1))
+        else {
+            return false;
+        };
+        let (public, vid) = match &ep.source {
+            Media::Official(_) => (&ep.id, &self.episode_id),
+            Media::Catalogue { number } if *number == n => (&self.episode_id, &ep.id),
+            _ => return false,
+        };
+        !series.is_empty()
+            && !vid.is_empty()
+            && vid.bytes().all(|c| c.is_ascii_digit())
+            && public
+                .strip_prefix("public:")
+                .and_then(|id| id.split_once(':'))
+                .is_some_and(|(id, number)| id == series && number.parse() == Ok(n))
+    }
+    pub fn locate(&self, show: &Show) -> Option<usize> {
+        show.episode_index(&self.episode_id).or_else(|| {
+            let mut candidates = show
+                .episodes
+                .iter()
+                .enumerate()
+                .filter(|(_, ep)| self.other_source_matches(&show.id, ep));
+            let (index, _) = candidates.next()?;
+            candidates.next().is_none().then_some(index)
+        })
+    }
+    pub fn resume_target(&self, show: &Show) -> Option<(usize, f64)> {
+        let i = self.locate(show)?;
+        if !self.completed {
+            return Some((i, self.position.max(0.)));
         }
+        if let Some(next) = show.next_episode(i) {
+            return Some((next, 0.));
+        }
+        let episode = &show.episodes[i];
+        if episode.remote() && (i + 1 < show.episodes.len() || episode.number(i) < show.total) {
+            return None;
+        }
+        Some((0, 0.))
+    }
+    pub fn resume(&self, show: &Show) -> (usize, f64) {
+        self.resume_target(show).unwrap_or_default()
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -314,5 +348,54 @@ mod tests {
         };
         assert_eq!(p.resume(&s), (0, 0.));
         assert_eq!(timestamp(3661.), "1:01:01");
+    }
+    #[test]
+    fn resume_across_sources_requires_a_unique_episode_of_the_same_series() {
+        let series = |web| Show {
+            id: "9000001".into(),
+            total: 5,
+            episodes: [1, 4, 5]
+                .into_iter()
+                .map(|number| Episode {
+                    id: if web {
+                        format!("public:9000001:{number}")
+                    } else {
+                        format!("90880{number}")
+                    },
+                    title: String::new(),
+                    source: if web {
+                        Media::Official(String::new())
+                    } else {
+                        Media::Catalogue { number }
+                    },
+                })
+                .collect(),
+            ..Default::default()
+        };
+        for web in [true, false] {
+            let from = series(web);
+            let mut to = series(!web);
+            let mut p = Progress {
+                episode_id: from.episodes[1].id.clone(),
+                index: 3,
+                position: 37.,
+                ..Default::default()
+            };
+            assert_eq!(p.resume_target(&to), Some((1, 37.)));
+            p.completed = true;
+            assert_eq!(p.resume_target(&to), Some((2, 0.)));
+            to.episodes.pop();
+            assert_eq!(p.resume_target(&to), None);
+            p.completed = false;
+            to.id = "9000002".into();
+            assert_eq!(p.resume_target(&to), None);
+            to.id = from.id.clone();
+            to.episodes.push(to.episodes[1].clone());
+            assert_eq!(p.resume_target(&to), None);
+            to.episodes.truncate(1);
+            assert_eq!(p.resume_target(&to), None);
+            p.index = 0;
+            assert_eq!(p.resume_target(&from), Some((1, 37.)));
+        }
     }
 }
