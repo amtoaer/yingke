@@ -6,13 +6,10 @@ mod player;
 mod v3;
 mod v5;
 
-pub use aes::{AesV3, AesV3V5};
-pub use danmaku::{build_danmaku_query, new_device_id, sign_comment_headers};
-pub use player::{sign_player, sign_player_with};
+pub use danmaku::{build_danmaku_query, sign_comment_headers};
 pub use v3::{
-    DeviceIdentity, DeviceProfile, Process, SearchCursor, SignedRequest, UA_DETAIL, UA_PLAYBACK,
-    UA_SEARCH, UA_VIDEO, branch_of, build_medusa, build_medusa_values, helios, signed_metadata,
-    signed_search, tab_request, x_gorgon,
+    DeviceIdentity, DeviceProfile, Process, SearchCursor, SignedRequest, UA_PLAYBACK,
+    signed_metadata, signed_search, tab_request,
 };
 pub use v5::sign_playback_v5;
 
@@ -101,31 +98,12 @@ pub fn le32(value: u32) -> [u8; 4] {
     value.to_le_bytes()
 }
 
-pub fn be32(value: u32) -> [u8; 4] {
-    value.to_be_bytes()
-}
-
 pub fn read_u32_le(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(data[at..at + 4].try_into().unwrap())
 }
 
-pub fn read_u32_be(data: &[u8], at: usize) -> u32 {
-    u32::from_be_bytes(data[at..at + 4].try_into().unwrap())
-}
-
 pub fn read_u64_le(data: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(data[at..at + 8].try_into().unwrap())
-}
-
-pub fn read_u64_be(data: &[u8], at: usize) -> u64 {
-    u64::from_be_bytes(data[at..at + 8].try_into().unwrap())
-}
-
-pub fn xor_bytes(a: &[u8], b: &[u8]) -> Vec<u8> {
-    a.iter()
-        .enumerate()
-        .map(|(i, x)| x ^ b[i % b.len()])
-        .collect()
 }
 
 pub fn bxor(a: &[u8], b: &[u8]) -> Vec<u8> {
@@ -137,14 +115,6 @@ pub fn pad16(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() + padding);
     out.extend_from_slice(data);
     out.resize(data.len() + padding, padding as u8);
-    out
-}
-
-pub fn pad_no_padding(data: &[u8]) -> Vec<u8> {
-    let padding = (16 - data.len() % 16) % 16;
-    let mut out = Vec::with_capacity(data.len() + padding);
-    out.extend_from_slice(data);
-    out.resize(data.len() + padding, 0);
     out
 }
 
@@ -164,7 +134,6 @@ pub fn aes_cbc_decrypt_no_padding(key: &[u8; 16], iv: &[u8; 16], data: &[u8]) ->
     use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::NoPadding};
     type Dec = cbc::Decryptor<::aes::Aes128>;
     let mut buffer = data.to_vec();
-    let len = buffer.len();
     let cipher = Dec::new_from_slices(key, iv).expect("aes key/iv");
     cipher
         .decrypt_padded_mut::<NoPadding>(&mut buffer)
@@ -191,9 +160,8 @@ impl Proto {
         push_varint(&mut self.out, value);
     }
     pub fn sint(&mut self, tag: u64, value: i64) {
-        self.tag(tag, 0);
         let zigzag = ((value << 1) ^ (value >> 63)) as u64;
-        push_varint(&mut self.out, zigzag);
+        self.varint(tag, zigzag);
     }
     pub fn bytes(&mut self, tag: u64, value: &[u8]) {
         self.tag(tag, 2);
@@ -202,13 +170,6 @@ impl Proto {
     }
     pub fn utf8(&mut self, tag: u64, value: &str) {
         self.bytes(tag, value.as_bytes());
-    }
-    pub fn string(&mut self, tag: u64, value: Option<&str>) {
-        if let Some(value) = value
-            && !value.is_empty()
-        {
-            self.utf8(tag, value);
-        }
     }
     pub fn float(&mut self, tag: u64, value: f32) {
         self.tag(tag, 5);
@@ -219,7 +180,7 @@ impl Proto {
     }
 }
 
-pub fn push_varint(out: &mut Vec<u8>, mut value: u64) {
+fn push_varint(out: &mut Vec<u8>, mut value: u64) {
     loop {
         if value < 0x80 {
             out.push(value as u8);
@@ -295,6 +256,9 @@ pub fn u64_ror(value: u64, bits: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use super::aes::{encrypt_v3, encrypt_v5};
+    use super::player::sign_player_with;
+    use super::v3::{branch_of, helios, x_gorgon};
     use super::*;
 
     #[test]
@@ -383,7 +347,7 @@ mod tests {
                 .unwrap();
             let source = hex_decode(row["source"].as_str().unwrap()).unwrap();
             let ts = row["ts"].as_u64().unwrap() as u32;
-            let out = AesV3V5::new(&key, ts).encrypt(&source, &iv);
+            let out = encrypt_v5(&key, ts, &source, &iv);
             assert_eq!(hex_lower(&out), row["encrypted"].as_str().unwrap());
         }
     }
@@ -422,40 +386,6 @@ mod tests {
     }
 
     #[test]
-    fn v3_medusa_vector() {
-        let device = DeviceProfile {
-            device_id: "123456789012345678".into(),
-            iid: "1".into(),
-            cdid: "1".into(),
-            version_code: "73932".into(),
-            version_name: "7.3.9.32".into(),
-            channel: "update_64".into(),
-        };
-        let process = Process {
-            nonce: "AQEBAQEBAQEBAQEBAQEBAQEB".into(),
-            started_ms: 1700000000000,
-        };
-        let r = 530242871;
-        let out = build_medusa_values(
-            "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v?aid=1&foo=bar",
-            None,
-            1700000000,
-            &device,
-            &process,
-            r,
-            r,
-            r,
-            r,
-            r,
-            1700000000,
-        );
-        assert_eq!(
-            out,
-            include_str!("../../tests/fixtures/v3-medusa.txt").trim()
-        );
-    }
-
-    #[test]
     fn aes_v3_vector() {
         let key: [u8; 16] = hex_decode("000102030405060708090a0b0c0d0e0f")
             .unwrap()
@@ -466,7 +396,7 @@ mod tests {
             .try_into()
             .unwrap();
         let source = vec![0x41u8; 260];
-        let out = AesV3::new(&key, 1700000000).encrypt(&source, &iv);
+        let out = encrypt_v3(&key, 1700000000, &source, &iv);
         assert_eq!(
             hex_lower(&out),
             "dc4141455141414141414141414143414161014551414141c161014151414340c141014541414341c161414151494341c141014141494140c1410141414143404161014141494140c1610145514943414161014551494141c161014541414340c141414541494340c141014151414340c1610141414141414141414151494340c1614145514143414161414551494340c161014541494141c1410141414941414141414551414340c161014151494140416101455149414141614145414941414161014551414340c16141454149414141614145514143414161414151414141c161414151414340c141014151414140416141414141414041414141414141414141414141"
@@ -518,7 +448,6 @@ mod tests {
             cdid: "00000000-0000-4000-8000-000000000000".into(),
             version_code: "73932".into(),
             version_name: "7.3.9.32".into(),
-            channel: "update_64".into(),
         };
         let process = Process {
             nonce: "AQEBAQEBAQEBAQEBAQEBAQEB".into(),

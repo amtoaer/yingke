@@ -5,18 +5,20 @@ use std::{
     io::Write,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::Arc,
 };
 
-use flate2::{Compression, write::GzEncoder};
-use reqwest::{Client, Response, header};
+use reqwest::{Client, Url, header};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use tokio::{
+    sync::{Mutex, OwnedMutexGuard},
+    task::spawn_blocking,
+};
 
 use crate::Error;
 use crate::sign::{
-    Process, UA_PLAYBACK, aes_cbc_encrypt_no_padding, hex_decode, hex_lower, md5_hex_upper, pad16,
+    UA_PLAYBACK, aes_cbc_encrypt_no_padding, hex_decode, hex_lower, md5_hex_upper, now_ms, pad16,
     random_bytes, sha512,
 };
 
@@ -24,41 +26,29 @@ const REGISTER_URL: &str = "https://log5-applog-lf.fqnovel.com/service/2/device_
 const KDF_SALT_HEX: &str = "4dd4c2e6b83162090e52b3c7a6733ba41cb2462b829ab58a196b39db57177524f49baf7f08e8d68d26a72e37c1a95a2f1f05a51892aef2949732b62a38aadd58";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct CookieEntry {
-    pub name: String,
-    pub value: String,
-    pub domain: String,
-    pub path: String,
-    pub expires: Option<u64>,
+struct CookieEntry {
+    name: String,
+    value: String,
+    domain: String,
+    path: String,
+    expires: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Device {
+pub(super) struct Device {
     pub device_id: String,
     pub iid: String,
     pub cdid: String,
-    pub cookie: String,
+    cookie: String,
     pub created_at: u64,
     #[serde(default)]
-    pub cookies: Vec<CookieEntry>,
+    cookies: Vec<CookieEntry>,
 }
 
-struct State {
-    device: Option<Device>,
-}
-
-pub struct DeviceStore {
+pub(super) struct DeviceStore {
     path: PathBuf,
     client: Client,
-    process: Process,
-    state: Mutex<State>,
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    state: Arc<Mutex<Option<Device>>>,
 }
 
 fn uuid_v4() -> String {
@@ -103,7 +93,7 @@ fn response_id(response: &Value, name: &str) -> Option<String> {
     }
 }
 
-fn registration_payload() -> (Value, Vec<u8>, String) {
+fn registration_payload() -> (Value, String) {
     let now = now_ms();
     let cdid = uuid_v4();
     let header = json!({
@@ -164,14 +154,11 @@ fn registration_payload() -> (Value, Vec<u8>, String) {
         "guest_mode": 0
     });
     let body = json!({"magic_tag":"ss_app_log","header":header,"_gen_time":now});
-    (body, Vec::new(), cdid)
+    (body, cdid)
 }
 
 fn encrypt_registration(body: &Value) -> Result<Vec<u8>, Error> {
-    let raw = serde_json::to_vec(body).map_err(|_| Error::Shape)?;
-    let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
-    gzip.write_all(&raw).map_err(|_| Error::Shape)?;
-    let compressed = gzip.finish().map_err(|_| Error::Shape)?;
+    let compressed = super::gzip_json(body)?;
     let random = random_bytes::<32>();
     let salt = hex_decode(KDF_SALT_HEX).ok_or(Error::Shape)?;
     let inner = sha512(&random);
@@ -207,10 +194,10 @@ fn sanitize_cookie(raw: &str, iid: &str) -> String {
     }
 }
 
-fn parse_set_cookies(response: &Response, default_domain: &str) -> Vec<CookieEntry> {
+fn parse_set_cookies(headers: &header::HeaderMap, default_domain: &str) -> Vec<CookieEntry> {
     let now = now_ms() / 1000;
     let mut out = Vec::new();
-    for value in response.headers().get_all(header::SET_COOKIE).iter() {
+    for value in headers.get_all(header::SET_COOKIE) {
         let Ok(raw) = value.to_str() else { continue };
         let mut parts = raw.split(';');
         let Some(first) = parts.next() else { continue };
@@ -298,49 +285,57 @@ fn save_device(path: &Path, device: &Device) -> Result<(), Error> {
 }
 
 impl DeviceStore {
-    pub fn new(data_dir: PathBuf, client: Client, process: Process) -> Self {
+    pub fn new(data_dir: PathBuf, client: Client) -> Self {
         Self {
             path: data_dir.join("device.json"),
             client,
-            process,
-            state: Mutex::new(State { device: None }),
+            state: Arc::new(Mutex::new(None)),
         }
-    }
-
-    pub fn process(&self) -> &Process {
-        &self.process
     }
 
     pub async fn get(&self) -> Result<Device, Error> {
-        let mut state = self.state.lock().await;
-        if let Some(device) = &state.device {
+        let mut state = self.state.clone().lock_owned().await;
+        if let Some(device) = state.as_ref() {
             return Ok(device.clone());
         }
-        if let Some(device) = load_device(&self.path) {
-            state.device = Some(device.clone());
+        let path = self.path.clone();
+        if let Some(device) = spawn_blocking(move || load_device(&path))
+            .await
+            .map_err(|_| Error::App("无法读取设备资料".into()))?
+        {
+            *state = Some(device.clone());
             return Ok(device);
         }
-        let device = self.register().await?;
-        save_device(&self.path, &device)?;
-        state.device = Some(device.clone());
-        Ok(device)
+        self.register_and_save(state).await
     }
 
     pub async fn rotate(&self, previous: &str) -> Result<Device, Error> {
-        let mut state = self.state.lock().await;
-        if let Some(device) = &state.device
+        let state = self.state.clone().lock_owned().await;
+        if let Some(device) = state.as_ref()
             && device.device_id != previous
         {
             return Ok(device.clone());
         }
+        self.register_and_save(state).await
+    }
+
+    async fn register_and_save(
+        &self,
+        mut state: OwnedMutexGuard<Option<Device>>,
+    ) -> Result<Device, Error> {
         let device = self.register().await?;
-        save_device(&self.path, &device)?;
-        state.device = Some(device.clone());
-        Ok(device)
+        let path = self.path.clone();
+        spawn_blocking(move || {
+            save_device(&path, &device)?;
+            *state = Some(device.clone());
+            Ok(device)
+        })
+        .await
+        .map_err(|_| Error::App("无法保存设备资料".into()))?
     }
 
     async fn register(&self) -> Result<Device, Error> {
-        let (body, _, cdid) = registration_payload();
+        let (body, cdid) = registration_payload();
         let data = encrypt_registration(&body)?;
         let now = now_ms();
         let response = self
@@ -376,7 +371,7 @@ impl DeviceStore {
                 Error::Status(status)
             });
         }
-        let cookies = parse_set_cookies(&response, "fqnovel.com");
+        let cookies = parse_set_cookies(response.headers(), "fqnovel.com");
         let raw = response.text().await.map_err(|_| Error::Network)?;
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::Shape)?;
         if value.get("code").and_then(Value::as_i64).unwrap_or(0) != 0 {
@@ -419,14 +414,14 @@ impl DeviceStore {
     }
 
     pub async fn cookie_header(&self, url: &str) -> String {
-        let Ok(parsed) = reqwest::Url::parse(url) else {
+        let Ok(parsed) = Url::parse(url) else {
             return String::new();
         };
         let host = parsed.host_str().unwrap_or_default();
         let path = parsed.path();
         let now = now_ms() / 1000;
         let state = self.state.lock().await;
-        let Some(device) = &state.device else {
+        let Some(device) = state.as_ref() else {
             return String::new();
         };
         let mut parts = Vec::new();
@@ -445,18 +440,13 @@ impl DeviceStore {
         }
     }
 
-    pub async fn update_cookies(&self, response: &Response) {
-        let host = response
-            .url()
-            .host_str()
-            .unwrap_or("fqnovel.com")
-            .to_string();
-        let updates = parse_set_cookies(response, &host);
+    pub async fn update_cookies(&self, url: &Url, headers: &header::HeaderMap) {
+        let updates = parse_set_cookies(headers, url.host_str().unwrap_or("fqnovel.com"));
         if updates.is_empty() {
             return;
         }
-        let mut state = self.state.lock().await;
-        let Some(device) = &mut state.device else {
+        let state = self.state.clone().lock_owned().await;
+        let Ok(mut device) = OwnedMutexGuard::try_map(state, Option::as_mut) else {
             return;
         };
         let now = now_ms() / 1000;
@@ -484,24 +474,42 @@ impl DeviceStore {
             .map(|c| format!("{}={}", c.name, c.value))
             .collect::<Vec<_>>()
             .join("; ");
-        let snapshot = device.clone();
         let path = self.path.clone();
-        drop(state);
-        let _ = save_device(&path, &snapshot);
+        let _ = spawn_blocking(move || save_device(&path, &device)).await;
     }
+}
 
-    pub fn profile(
-        device: &Device,
-        version_code: &str,
-        version_name: &str,
-    ) -> crate::sign::DeviceProfile {
-        crate::sign::DeviceProfile {
-            device_id: device.device_id.clone(),
-            iid: device.iid.clone(),
-            cdid: device.cdid.clone(),
-            version_code: version_code.to_string(),
-            version_name: version_name.to_string(),
-            channel: "update_64".into(),
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cookie_replacement_and_expiry_survive_ordered_writes() {
+        let dir = std::env::temp_dir().join(format!("yingke-device-{}", uuid_v4()));
+        let store = DeviceStore::new(dir.clone(), Client::new());
+        *store.state.lock().await = Some(Device {
+            device_id: "1234567890".into(),
+            iid: "1234567891".into(),
+            cdid: "test".into(),
+            cookie: String::new(),
+            created_at: 0,
+            cookies: Vec::new(),
+        });
+        let url = Url::parse("https://example.invalid/").unwrap();
+        let mut headers = header::HeaderMap::new();
+        headers.append(header::SET_COOKIE, "a=1; Path=/".parse().unwrap());
+        headers.append(header::SET_COOKIE, "b=2; Path=/".parse().unwrap());
+        store.update_cookies(&url, &headers).await;
+        assert_eq!(store.cookie_header(url.as_str()).await, "a=1; b=2");
+
+        headers.clear();
+        headers.append(header::SET_COOKIE, "a=3; Path=/".parse().unwrap());
+        headers.append(header::SET_COOKIE, "b=; Path=/; Max-Age=0".parse().unwrap());
+        store.update_cookies(&url, &headers).await;
+        let saved = load_device(&store.path).unwrap();
+        assert_eq!(saved.cookie, "a=3");
+        assert_eq!(saved.cookies.len(), 1);
+        assert_eq!(store.cookie_header(url.as_str()).await, saved.cookie);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

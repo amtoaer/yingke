@@ -1,106 +1,23 @@
 //! One network thread. UI navigation cancels work and carries a monotonically increasing id.
+mod cache;
+
+use cache::DiskCache;
 use lru::LruCache;
 use rune::{Image, ImageCache, ImageLimits, Waker};
 use std::{
-    collections::{HashMap, hash_map::DefaultHasher},
-    fs,
-    hash::{Hash, Hasher},
-    num::NonZeroUsize,
-    path::{Path, PathBuf},
-    sync::Arc,
-    thread,
-    time::Duration,
+    collections::HashMap, num::NonZeroUsize, path::PathBuf, sync::Arc, thread, time::Duration,
 };
-use tokio::sync::Semaphore;
+use tokio::{sync::Semaphore, task::JoinSet};
 use tokio_util::sync::CancellationToken;
 use yingke_core::Episode;
 #[cfg(feature = "test-fixture")]
 use yingke_hongguo::Fixture as Service;
 #[cfg(not(feature = "test-fixture"))]
 use yingke_hongguo::Service;
-use yingke_hongguo::{Chart, CommentPage, DramaSource, Feed, Page, Query};
+use yingke_hongguo::{Chart, CommentPage, DramaSource, Error, Feed, Page, Query};
 
 const DISK: u64 = 256 * 1024 * 1024;
-fn key(v: impl Hash) -> u64 {
-    let mut h = DefaultHasher::new();
-    v.hash(&mut h);
-    h.finish()
-}
-fn file(dir: &Path, name: u64) -> PathBuf {
-    dir.join(format!("{name:016x}.cache"))
-}
-fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {
-    let info = fs::metadata(path).ok()?;
-    if !info.is_file() || info.len() > limit {
-        return None;
-    }
-    let data = fs::read(path).ok()?;
-    // Touch only our own cache entries; this timestamp drives LRU eviction.
-    let _ = fs::File::options()
-        .write(true)
-        .open(path)
-        .and_then(|f| f.set_modified(std::time::SystemTime::now()));
-    Some(data)
-}
-fn prune(dir: &Path, budget: u64) {
-    let Ok(list) = fs::read_dir(dir) else { return };
-    let mut files = vec![];
-    let mut total = 0;
-    for entry in list.flatten() {
-        if entry.path().extension().is_none_or(|v| v != "cache") {
-            continue;
-        }
-        let Ok(meta) = entry.metadata() else { continue };
-        if !meta.is_file() {
-            continue;
-        }
-        total += meta.len();
-        files.push((meta.modified().ok(), meta.len(), entry.path()));
-    }
-    files.sort_unstable();
-    for (_, n, p) in files {
-        if total <= budget {
-            break;
-        }
-        if fs::remove_file(p).is_ok() {
-            total -= n
-        }
-    }
-}
-fn put(dir: &Path, path: &Path, bytes: &[u8]) {
-    let tmp = path.with_extension(format!("{}.part", std::process::id()));
-    if fs::create_dir_all(dir).is_ok() && fs::write(&tmp, bytes).is_ok() {
-        let _ = fs::rename(tmp, path);
-    }
-}
-fn clean(page: &Page) -> Page {
-    let mut p = page.clone();
-    fn strip(s: &mut String) {
-        if let Some(i) = s.find(['?', '#']) {
-            s.truncate(i)
-        }
-    }
-    for s in p
-        .items
-        .iter_mut()
-        .chain(&mut p.banners)
-        .chain(&mut p.related)
-    {
-        strip(&mut s.cover);
-        strip(&mut s.wide);
-        s.episodes.clear();
-        for who in &mut s.people {
-            strip(&mut who.avatar)
-        }
-    }
-    for who in &mut p.actors {
-        strip(&mut who.avatar)
-    }
-    if let Some(who) = &mut p.actor {
-        strip(&mut who.avatar)
-    }
-    p
-}
+
 type Reply = Result<Page, String>;
 enum Request {
     Page(u64, Query, CancellationToken),
@@ -115,13 +32,9 @@ pub enum Update {
     Stream(
         u64,
         CancellationToken,
-        Result<yingke_hongguo::Stream, yingke_hongguo::Error>,
+        Result<yingke_hongguo::Stream, Error>,
     ),
-    Comments(
-        u64,
-        CancellationToken,
-        Result<CommentPage, yingke_hongguo::Error>,
-    ),
+    Comments(u64, CancellationToken, Result<CommentPage, Error>),
     Art(String, Option<Vec<u8>>),
     Cleared,
 }
@@ -134,7 +47,7 @@ impl Update {
 /// refuses a request. Never substitute unrelated results, or claim full coverage.
 async fn catalogue_search(
     provider: &Service,
-    dir: &Path,
+    cache: &DiskCache,
     term: &str,
     online: bool,
     reason: &str,
@@ -148,17 +61,12 @@ async fn catalogue_search(
         Query::Rank(Chart::New, 1),
         Query::Rank(Chart::Prestige, 1),
     ] {
-        let path = file(dir, key(("page-v3", &query)));
-        let data =
-            read(&path, 4_000_000).and_then(|bytes| serde_json::from_slice::<Page>(&bytes).ok());
-        let list = if let Some(data) = data {
+        let list = if let Some(data) = cache.page(&query).await {
             data
         } else if online {
             match provider.page(&query).await {
                 Ok(page) => {
-                    if let Ok(data) = serde_json::to_vec(&clean(&page)) {
-                        put(dir, &path, &data);
-                    }
+                    cache.save_page(&query, &page).await;
                     page
                 }
                 Err(_) => continue,
@@ -180,66 +88,167 @@ async fn catalogue_search(
     collected.note = format!("{reason}。仅在 {sources} 个公开列表和已浏览剧目中匹配。");
     Ok(collected)
 }
-async fn fetch(provider: &Service, q: Query, dir: &Path) -> Reply {
-    let cache = file(dir, key(("page-v3", &q)));
-    let cached = || {
-        read(&cache, 4_000_000)
-            .and_then(|b| serde_json::from_slice::<Page>(&b).ok())
-            .map(|mut p| {
-                p.note = if matches!(q, Query::Detail(_)) {
-                    "当前显示缓存，联网后刷新可获取分集"
-                } else {
-                    "当前显示缓存，联网后可刷新"
-                }
-                .into();
-                p.source = Feed::Cached;
-                p
-            })
-    };
-    let answer = provider.page(&q).await;
-    match answer {
+async fn fetch(provider: &Service, q: Query, cache: &DiskCache) -> Reply {
+    match provider.page(&q).await {
         Ok(p) => {
-            if !matches!(q, Query::Search(..))
-                && let Ok(bytes) = serde_json::to_vec(&clean(&p))
-            {
-                put(dir, &cache, &bytes)
-            }
+            cache.save_page(&q, &p).await;
             Ok(p)
         }
-        Err(yingke_hongguo::Error::App(_) | yingke_hongguo::Error::Empty)
-            if matches!(q, Query::Detail(_)) =>
-        {
+        Err(Error::App(_) | Error::Empty) if matches!(q, Query::Detail(_)) => {
             Err("暂时无法加载分集，请稍后重试".into())
         }
         Err(
-            e @ (yingke_hongguo::Error::Authorization
-            | yingke_hongguo::Error::Protected
-            | yingke_hongguo::Error::Busy
-            | yingke_hongguo::Error::Status(401 | 403 | 429)),
+            e @ (Error::Authorization
+            | Error::Protected
+            | Error::Busy
+            | Error::Status(401 | 403 | 429)),
         ) => Err(e.to_string()),
         Err(e) => {
             if let Query::Search(term, 1) = &q {
-                let web = matches!(e, yingke_hongguo::Error::Status(444));
+                let web = matches!(e, Error::Status(444));
                 let reason = if web {
                     "全站搜索请求被拒绝（HTTP 444）".into()
                 } else {
                     e.to_string()
                 };
-                return catalogue_search(provider, dir, term, web, &reason).await;
+                return catalogue_search(provider, cache, term, web, &reason).await;
             }
-            cached().ok_or_else(|| e.to_string())
+            let mut page = cache.page(&q).await.ok_or_else(|| e.to_string())?;
+            page.note = if matches!(q, Query::Detail(_)) {
+                "当前显示缓存，联网后刷新可获取分集"
+            } else {
+                "当前显示缓存，联网后可刷新"
+            }
+            .into();
+            page.source = Feed::Cached;
+            Ok(page)
         }
     }
 }
-async fn art(provider: &Service, url: &str, dir: &Path) -> Option<Vec<u8>> {
-    let path = file(dir, key(("art", url.split(['?', '#']).next())));
-    if let Some(data) = read(&path, 8_000_000) {
+async fn art(provider: &Service, url: &str, cache: &DiskCache) -> Option<Vec<u8>> {
+    if let Some(data) = cache.cover(url).await {
         return Some(data);
     }
     let data = provider.artwork(url).await.ok()?;
-    put(dir, &path, &data);
-    Some(data)
+    cache.save_cover(url, data).await
 }
+
+async fn cancellable<T>(
+    token: &CancellationToken,
+    operation: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => None,
+        value = operation => Some(value),
+    }
+}
+
+struct NetworkWorker {
+    provider: Option<Service>,
+    disk: DiskCache,
+    slots: Semaphore,
+    results: flume::Sender<Update>,
+    wake: Waker,
+}
+
+impl NetworkWorker {
+    async fn run(self, requests: flume::Receiver<Request>) {
+        self.disk.prune(DISK).await;
+        let worker = Arc::new(self);
+        let mut tasks = JoinSet::new();
+        let mut count = 0u64;
+        loop {
+            let request = tokio::select! {
+                Some(_) = tasks.join_next() => continue,
+                request = requests.recv_async() => request,
+            };
+            let Ok(request) = request else { break };
+            if matches!(request, Request::Clean) {
+                worker.disk.prune(0).await;
+                worker.publish(Update::Cleared);
+                continue;
+            }
+            count += 1;
+            let worker = worker.clone();
+            tasks.spawn(async move {
+                if let Some(event) = worker.handle(request).await {
+                    worker.publish(event);
+                    if count.is_multiple_of(16) {
+                        worker.disk.prune(DISK - 16 * 1024 * 1024).await;
+                    }
+                }
+            });
+        }
+    }
+
+    fn publish(&self, event: Update) -> bool {
+        if self.results.send(event).is_err() {
+            return false;
+        }
+        (self.wake)();
+        true
+    }
+
+    async fn handle(&self, request: Request) -> Option<Update> {
+        let provider = self.provider.as_ref();
+        let disk = &self.disk;
+        match request {
+            Request::Page(id, query, token) => {
+                let Some(provider) = provider else {
+                    return Some(Update::page(id, Err("无法初始化红果服务".into())));
+                };
+                let details = matches!(query, Query::Detail(_));
+                let page = cancellable(&token, fetch(provider, query, disk)).await?;
+                if details
+                    && let Ok(view) = &page
+                    && let Some(other) = yingke_hongguo::candidate(view)
+                {
+                    let follow = Query::Detail(other.id.clone());
+                    if !self.publish(Update::page(id, page)) {
+                        return None;
+                    }
+                    let other = cancellable(&token, fetch(provider, follow, disk)).await?;
+                    let related = other.ok()?.items.into_iter().next()?;
+                    return Some(Update::Sibling(id, Box::new(related)));
+                }
+                Some(Update::page(id, page))
+            }
+            Request::Resolve(id, series, ep, quality, token) => {
+                let result = if let Some(provider) = provider {
+                    cancellable(&token, provider.stream(&series, &ep, quality)).await?
+                } else {
+                    Err(Error::Network)
+                };
+                let result = match result {
+                    Ok(stream) if stream.bytevc2() => {
+                        cancellable(
+                            &token,
+                            yingke_hongguo::prepare_bytevc2(stream, token.clone()),
+                        )
+                        .await?
+                    }
+                    other => other,
+                };
+                Some(Update::Stream(id, token, result))
+            }
+            Request::Comments(id, series, episode, token) => {
+                let result = cancellable(&token, provider?.comments(&series, &episode)).await?;
+                Some(Update::Comments(id, token, result))
+            }
+            Request::Art(url, token) => {
+                let bytes = cancellable(&token, async {
+                    let _permit = self.slots.acquire().await.ok()?;
+                    art(provider?, &url, disk).await
+                })
+                .await?;
+                Some(Update::Art(url, bytes))
+            }
+            Request::Clean => None,
+        }
+    }
+}
+
 pub struct Network {
     tx: flume::Sender<Request>,
     pub rx: flume::Receiver<Update>,
@@ -263,123 +272,14 @@ impl Network {
                     return;
                 };
                 rt.block_on(async move {
-                    let provider = Service::new(app_data).ok();
-                    let slots = Arc::new(Semaphore::new(2));
-                    prune(&dir, DISK);
-                    let mut n = 0;
-                    while let Ok(req) = requests.recv_async().await {
-                        if matches!(req, Request::Clean) {
-                            prune(&dir, 0);
-                            let _ = results.send(Update::Cleared);
-                            wake();
-                            continue;
-                        }
-                        let (dir, provider, slots, wake, results) = (
-                            dir.clone(),
-                            provider.clone(),
-                            slots.clone(),
-                            wake.clone(),
-                            results.clone(),
-                        );
-                        n += 1;
-                        tokio::spawn(async move {
-                            let event = match req {
-                                Request::Page(id, q, token) => {
-                                    let Some(p) = provider else {
-                                        let _ =
-                                            results.send(Update::page(
-                                                id,
-                                                Err("无法初始化红果服务"
-                                                    .into()),
-                                            ));
-                                        wake();
-                                        return;
-                                    };
-                                    let details = matches!(&q, Query::Detail(_));
-                                    let page = tokio::select! {
-                                        biased;
-                                        _=token.cancelled()=>return,
-                                        page=fetch(&p,q,&dir)=>page
-                                    };
-                                    // Deliver the requested page before looking up one possible season.
-                                    if details
-                                        && let Ok(view) = &page
-                                        && let Some(other) = yingke_hongguo::candidate(view)
-                                    {
-                                        let follow = Query::Detail(other.id.clone());
-                                        if results.send(Update::page(id, page)).is_err() {
-                                            return;
-                                        }
-                                        wake();
-                                        let other = tokio::select! {
-                                            biased;
-                                            _=token.cancelled()=>return,
-                                            r=fetch(&p,follow,&dir)=>r
-                                        };
-                                        let Some(related) =
-                                            other.ok().and_then(|x| x.items.into_iter().next())
-                                        else {
-                                            return;
-                                        };
-                                        Update::Sibling(id, Box::new(related))
-                                    } else {
-                                        Update::page(id, page)
-                                    }
-                                }
-                                Request::Resolve(id, series, ep, quality, token) => {
-                                    let result = if let Some(p) = provider {
-                                        tokio::select! {
-                                            biased;
-                                            _=token.cancelled()=>return,
-                                            stream=p.stream(&series,&ep,quality)=>stream,
-                                        }
-                                    } else {
-                                        Err(yingke_hongguo::Error::Network)
-                                    };
-                                    let result = match result {
-                                        Ok(stream) if stream.bytevc2() => {
-                                            tokio::select! {
-                                                biased;
-                                                _=token.cancelled()=>return,
-                                                prepared=yingke_hongguo::prepare_bytevc2(stream, token.clone())=>prepared,
-                                            }
-                                        }
-                                        other => other,
-                                    };
-                                    Update::Stream(id, token, result)
-                                }
-                                Request::Comments(id, series, episode, token) => {
-                                    let Some(p) = provider else {
-                                        return;
-                                    };
-                                    let result = tokio::select! {
-                                        biased;
-                                        _=token.cancelled()=>return,
-                                        res=p.comments(&series,&episode)=>res,
-                                    };
-                                    Update::Comments(id, token, result)
-                                }
-                                Request::Art(url, token) => {
-                                    let p = provider;
-                                    tokio::select! {
-                                        biased;
-                                        _=token.cancelled()=>return,
-                                        value=async{
-                                            let _permit=slots.acquire().await.ok()?;
-                                            art(p.as_ref()?,&url,&dir).await
-                                        }=>Update::Art(url,value)
-                                    }
-                                }
-                                Request::Clean => return,
-                            };
-                            if results.send(event).is_ok() {
-                                wake();
-                            }
-                            if n % 16 == 0 {
-                                prune(&dir, DISK - 16 * 1024 * 1024);
-                            }
-                        });
-                    }
+                    let worker = NetworkWorker {
+                        provider: Service::new(app_data).ok(),
+                        disk: DiskCache::new(dir),
+                        slots: Semaphore::new(2),
+                        results,
+                        wake,
+                    };
+                    worker.run(requests).await;
                 });
                 rt.shutdown_timeout(Duration::from_millis(250));
             });
@@ -472,17 +372,16 @@ impl Network {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn no_persisted_capabilities() {
-        let mut p = Page::default();
-        p.items.push(yingke_core::Show {
-            wide: "https://test.invalid/key?secret".into(),
-            ..Default::default()
-        });
-        assert_eq!(clean(&p).items[0].wide, "https://test.invalid/key");
-        assert!(p.items[0].wide.contains("secret"));
+
+    #[tokio::test]
+    async fn cancelled_request_cannot_deliver_a_ready_result() {
+        let token = CancellationToken::new();
+        let child = token.child_token();
+        token.cancel();
+        assert_eq!(cancellable(&child, std::future::ready(42)).await, None);
     }
 }

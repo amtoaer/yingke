@@ -772,7 +772,7 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
 pub async fn probe(client: &Client, url: &str, user_agent: &str) -> Result<CencPlan> {
     let (prefix, range) = fetch_range(client, url, user_agent, 0, 65535).await?;
     let (_, probe_end, total) = parse_content_range(&range).ok_or(Error::Shape)?;
-    if total < 8 || total > MAX_FILE {
+    if !(8..=MAX_FILE).contains(&total) {
         return Err(Error::Shape);
     }
     if probe_end != (total - 1).min(65535) {

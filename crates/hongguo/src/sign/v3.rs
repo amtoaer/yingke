@@ -1,11 +1,11 @@
 //! Legacy v3 signing, metadata/catalogue signing and search requests.
 //! Ported from app-source.js (GPL-3.0-only).
 //! SPDX-License-Identifier: GPL-3.0-only
-use super::aes::{AesV3, key_hash, xmxor};
+use super::aes::{encrypt_v3, key_hash, xmxor};
 use super::player::sign_player_with;
 use super::{
-    Proto, b64_encode, be32, encode_app_query, hex_lower, le32, md5, now_ms, now_secs,
-    random_bytes, random_u32, read_u32_le, sm3,
+    Proto, b64_encode, encode_app_query, hex_lower, md5, now_ms, now_secs, random_bytes,
+    random_u32, read_u32_le, sm3,
 };
 
 #[derive(Clone, Debug)]
@@ -43,7 +43,6 @@ pub struct DeviceProfile {
     pub cdid: String,
     pub version_code: String,
     pub version_name: String,
-    pub channel: String,
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +52,7 @@ pub struct SignedRequest {
     pub body: Option<Vec<u8>>,
 }
 
+#[cfg(test)]
 impl SignedRequest {
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
@@ -66,7 +66,6 @@ pub const UA_VIDEO: &str = "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN;
 pub const UA_PLAYBACK: &str = "com.phoenix.read/74332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
 pub const UA_SEARCH: &str =
     "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)";
-pub const UA_DETAIL: &str = "okhttp/4.12.0";
 
 pub(super) const HASH_TABLE: [u32; 64] = [
     0xebb64faf, 0x7aadcc2, 0xcf3187bf, 0xe01138ff, 0x6d0bfcff, 0x5a30a3be, 0xb41ad638, 0x34180eb8,
@@ -105,8 +104,8 @@ pub(super) fn get_iv(mut value: u32, data: &[u8]) -> u32 {
 
 pub(super) fn sum_md5(data: &[u8]) -> u32 {
     let mut check = 0x20220420u32;
-    for i in 0..12 {
-        let byte = data[i] as u32;
+    for (i, &byte) in data[..12].iter().enumerate() {
+        let byte = u32::from(byte);
         let temp = if i & 1 == 0 {
             (check >> 3) ^ check
         } else {
@@ -125,7 +124,7 @@ pub(super) fn sum_md5(data: &[u8]) -> u32 {
     (check | 4) ^ 0x1000000
 }
 
-fn md5_v3_step(kind: u8, a: u32, b: u32, c: u32, d: u32, m: u32, shift: u32, constant: u32) -> u32 {
+fn md5_v3_step(kind: u8, [a, b, c, d]: [u32; 4], m: u32, shift: u32, constant: u32) -> u32 {
     let f = match kind {
         0 => (b & c) | ((!b) & d),
         1 => (b & d) | (c & (!d)),
@@ -140,7 +139,7 @@ fn md5_sum_v3(message: &[u8], count_v2: u32, orders: &[u8], count_v1: u32) -> Ve
         .iter()
         .map(|v| v.rotate_right(count_v1 & 31))
         .collect();
-    let mut start = [
+    let start = [
         0x79e0f2fbu32.rotate_right(count_v2 & 31),
         0xc8b52570u32.rotate_right(count_v2 & 31),
         0xebc2f8cdu32.rotate_right(count_v2 & 31),
@@ -153,11 +152,8 @@ fn md5_sum_v3(message: &[u8], count_v2: u32, orders: &[u8], count_v1: u32) -> Ve
         0xe19b326eu32.rotate_right(end_count & 31),
         0x71d1d7d4u32.rotate_right(end_count & 31),
     ];
-    let mut m = [0u32; 16];
-    for i in 0..16 {
-        m[i] = read_u32_le(message, i * 4);
-    }
-    let (mut a, mut b, mut c, mut d) = (start[0], start[1], start[2], start[3]);
+    let m: [u32; 16] = std::array::from_fn(|i| read_u32_le(message, i * 4));
+    let mut state = start;
     let shifts = [
         [
             7u32, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
@@ -166,67 +162,15 @@ fn md5_sum_v3(message: &[u8], count_v2: u32, orders: &[u8], count_v1: u32) -> Ve
         [4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23],
         [6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21],
     ];
-    for kind in 0..4u8 {
-        let offset = kind as usize * 16;
-        for i in 0..16 {
-            let phase = i & 3;
-            let order = orders[offset + i] as usize;
-            let next = match phase {
-                0 => md5_v3_step(
-                    kind,
-                    a,
-                    b,
-                    c,
-                    d,
-                    m[order],
-                    shifts[kind as usize][i],
-                    sv[offset + i],
-                ),
-                1 => md5_v3_step(
-                    kind,
-                    d,
-                    a,
-                    b,
-                    c,
-                    m[order],
-                    shifts[kind as usize][i],
-                    sv[offset + i],
-                ),
-                2 => md5_v3_step(
-                    kind,
-                    c,
-                    d,
-                    a,
-                    b,
-                    m[order],
-                    shifts[kind as usize][i],
-                    sv[offset + i],
-                ),
-                _ => md5_v3_step(
-                    kind,
-                    b,
-                    c,
-                    d,
-                    a,
-                    m[order],
-                    shifts[kind as usize][i],
-                    sv[offset + i],
-                ),
-            };
-            match phase {
-                0 => a = next,
-                1 => d = next,
-                2 => c = next,
-                _ => b = next,
-            }
+    for (kind, shifts) in shifts.iter().enumerate() {
+        for (i, &shift) in shifts.iter().enumerate() {
+            let at = kind * 16 + i;
+            let word = m[orders[at] as usize];
+            state[0] = md5_v3_step(kind as u8, state, word, shift, sv[at]);
+            state.rotate_right(1);
         }
     }
-    let ret = [
-        (start[0].wrapping_add(a)) ^ end[0],
-        (start[1].wrapping_add(b)) ^ end[1],
-        (start[2].wrapping_add(c)) ^ end[2],
-        (start[3].wrapping_add(d)) ^ end[3],
-    ];
+    let ret: [u32; 4] = std::array::from_fn(|i| start[i].wrapping_add(state[i]) ^ end[i]);
     let mut out = Vec::with_capacity(20);
     for word in ret {
         out.extend_from_slice(&word.to_le_bytes());
@@ -242,7 +186,7 @@ fn branch2_f13(
     ts_bytes: &[u8],
     khronos: u32,
 ) -> Vec<u8> {
-    let v = ((iv & 13) as u32).wrapping_mul(86);
+    let v = (iv & 13).wrapping_mul(86);
     let iv_v0 = (((v >> 15) & 255) + ((v >> 8) & 255)) as usize;
     let n1: u32 = [0x8980f29b, 0xeb549c7f, 0xb08726db, 0xd40cb5e6, 0xe8f559e4][iv_v0];
     let count_v1 = n1.wrapping_add(khronos).wrapping_add(1) & 255;
@@ -313,10 +257,13 @@ pub fn hash_f13(query_sm3: &[u8], body_md5: &[u8], ts_bytes: &[u8], khronos: u32
     data.extend_from_slice(ts_bytes);
     data.extend_from_slice(&pad);
     data.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0x01, 0xa0]);
-    let mut di = Vec::new();
-    for chunk in data.chunks_exact(4) {
-        di.push(u32::from_be_bytes(chunk.try_into().unwrap()));
-    }
+    let mut di: Vec<_> = data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(u32::from_be_bytes)
+        .collect();
     let mut di0 = di[0];
     for i in 0..112 {
         let x = di[i + 1];
@@ -391,14 +338,6 @@ pub fn hash_f13(query_sm3: &[u8], body_md5: &[u8], ts_bytes: &[u8], khronos: u32
     out
 }
 
-fn reverse_bits(mut value: u8) -> u8 {
-    let mut result = 0u8;
-    for i in 0..8 {
-        result = (result << 1) | ((value >> i) & 1);
-    }
-    result
-}
-
 fn rc4_gorgon(data: &[u8], key: &[u8]) -> Vec<u8> {
     let mut s = [0u8; 256];
     for (i, slot) in s.iter_mut().enumerate() {
@@ -449,7 +388,7 @@ pub fn x_gorgon(query: &str, body: Option<&[u8]>, timestamp: u32, random: u32) -
     for i in 0..len {
         let value = out[i].rotate_left(4);
         let next = if i + 1 < len { out[i + 1] } else { out[0] };
-        out[i] = !(reverse_bits((next ^ value) & 255) ^ 20);
+        out[i] = !((next ^ value).reverse_bits() ^ 20);
     }
     let mut result = vec![
         0x84,
@@ -488,10 +427,7 @@ pub fn helios(khronos: u32, random: u32) -> String {
         b8 = queue.remove(0);
     }
     let text = format!("{khronos}-1588093228-8662");
-    let fill = (16 - text.len() % 16) as u8;
-    let pad_len = ((text.len() + 1 + 15) / 16) * 16;
-    let mut pad = vec![fill; pad_len];
-    pad[..text.len()].copy_from_slice(text.as_bytes());
+    let pad = super::pad16(text.as_bytes());
     let mut output = random.to_le_bytes().to_vec();
     for at in (0..pad.len()).step_by(16) {
         let mut a = u64::from_le_bytes(pad[at..at + 8].try_into().unwrap());
@@ -570,28 +506,33 @@ pub fn build_medusa(
         khronos,
         device,
         process,
-        random_u32(),
-        random_u32(),
-        random_u32(),
-        random,
-        random_u32(),
-        now_secs(),
+        MedusaValues {
+            message_rand: random_u32(),
+            env_launch_rand: random_u32(),
+            env_pid_rand: random_u32(),
+            random,
+            xm_rand: random_u32(),
+            now: now_secs(),
+        },
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_medusa_values(
-    url: &str,
-    body: Option<&[u8]>,
-    khronos: u32,
-    device: &DeviceProfile,
-    process: &Process,
+struct MedusaValues {
     message_rand: u32,
     env_launch_rand: u32,
     env_pid_rand: u32,
     random: u32,
     xm_rand: u32,
     now: u64,
+}
+
+fn build_medusa_values(
+    url: &str,
+    body: Option<&[u8]>,
+    khronos: u32,
+    device: &DeviceProfile,
+    process: &Process,
+    values: MedusaValues,
 ) -> String {
     let query = url.split_once('?').map(|x| x.1).unwrap_or("");
     let body_md5 = body.map(md5).unwrap_or([0u8; 16]);
@@ -604,8 +545,8 @@ pub fn build_medusa_values(
     nested.sint(3, 694367);
     nested.sint(5, 586952199);
     let mut env = Proto::new();
-    let env_launch = (((env_launch_rand as u64) * 21) >> 32) as i64 + 100;
-    let env_pid = (((env_pid_rand as u64) * 2000) >> 32) as i64 + 10001;
+    let env_launch = (((values.env_launch_rand as u64) * 21) >> 32) as i64 + 100;
+    let env_pid = (((values.env_pid_rand as u64) * 2000) >> 32) as i64 + 10001;
     env.sint(1, env_launch);
     env.sint(2, 146331399);
     env.sint(3, 146331396);
@@ -614,7 +555,7 @@ pub fn build_medusa_values(
     env.sint(7, env_pid);
     env.message(12, &device_proto(&device.device_id, process));
     let mut env_ts = Proto::new();
-    env_ts.sint(1, now as i64);
+    env_ts.sint(1, values.now as i64);
     env_ts.sint(2, -2);
     env_ts.sint(4, 200);
     env.message(13, &env_ts.into_bytes());
@@ -630,7 +571,7 @@ pub fn build_medusa_values(
         &super::hex_decode("f7e85ffad7d7dc3bd62ac87057cf6118").unwrap(),
     );
     message.sint(2, 3);
-    message.sint(3, message_rand as i64);
+    message.sint(3, values.message_rand as i64);
     message.utf8(4, "8662");
     message.utf8(5, &device.device_id);
     message.utf8(6, "1588093228");
@@ -658,26 +599,26 @@ pub fn build_medusa_values(
             .as_str(),
     )
     .unwrap();
-    let (hash, seed) = key_hash(&sign_key, random);
+    let (hash, seed) = key_hash(&sign_key, values.random);
     let mut transformed = vec![0x40, 0x01, 0, 0, 0, 0, 0, 0];
     transformed.extend_from_slice(&xmxor(&message.into_bytes(), &hash));
     transformed.reverse();
     for i in 0..transformed.len() {
-        transformed[i] ^= seed[(3usize.wrapping_sub(i & 3))];
+        transformed[i] ^= seed[3usize.wrapping_sub(i & 3)];
     }
     let check =
         ((query_sm3[0] & 63) as u32) << 14 | 0x18000001 | ((query_body_ts[0] & 63) as u32) << 8;
     let mut packed = vec![0x35];
-    packed.extend_from_slice(&xm_rand.to_le_bytes());
+    packed.extend_from_slice(&values.xm_rand.to_le_bytes());
     packed.extend_from_slice(&check.to_le_bytes());
     packed.extend_from_slice(&transformed);
-    packed.push((random >> 16) as u8);
-    packed.push((random >> 24) as u8);
+    packed.push((values.random >> 16) as u8);
+    packed.push((values.random >> 24) as u8);
     let key = super::hex_decode("f1593376766ea98d34f31b057a9d5be4").unwrap();
     let iv = super::hex_decode("1fe109a4125283f418de9e051a969e12").unwrap();
     let key: [u8; 16] = key.try_into().unwrap();
     let iv: [u8; 16] = iv.try_into().unwrap();
-    let encrypted = AesV3::new(&key, khronos).encrypt(&packed, &iv);
+    let encrypted = encrypt_v3(&key, khronos, &packed, &iv);
     let version = super::hex_decode("03000000f7e85ffad7d7dc3bd62ac87057cf6118").unwrap();
     let mut prefix = Vec::with_capacity(20);
     for i in (0..20).step_by(4) {
@@ -685,8 +626,8 @@ pub fn build_medusa_values(
         prefix.extend_from_slice(&word.to_le_bytes());
     }
     let mut out = prefix;
-    out.push((random & 255) as u8);
-    out.push(((random >> 8) & 255) as u8);
+    out.push((values.random & 255) as u8);
+    out.push(((values.random >> 8) & 255) as u8);
     out.push(0);
     out.push(1);
     out.extend_from_slice(&encrypted);
@@ -765,14 +706,12 @@ pub fn signed_search(
         .and_then(|c| c.next_offset)
         .unwrap_or_else(|| ((page - 1) * 20) as u64);
     base.push(("offset", offset.to_string()));
-    let mut request_ticket = ticket_base;
-    let mut query = String::new();
     for n in 0..128 {
-        request_ticket = ticket_base + n;
+        let request_ticket = ticket_base + n;
         let mut pairs = base.clone();
         pairs.push(("ts", khronos.to_string()));
         pairs.push(("_rticket", request_ticket.to_string()));
-        query = super::encode_app_query(&pairs);
+        let query = encode_app_query(&pairs);
         let url = format!(
             "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v?{query}"
         );
@@ -840,15 +779,13 @@ pub fn signed_metadata(
     }
     let khronos = now_secs() as u32;
     let ticket_base = now_ms();
-    let mut query = String::new();
-    let mut request_ticket = ticket_base;
     for n in 0..128 {
-        request_ticket = ticket_base + n;
+        let request_ticket = ticket_base + n;
         let mut pairs: Vec<(&str, String)> = values.to_vec();
         pairs.extend(device_pairs(profile, false));
         pairs.push(("ts", khronos.to_string()));
         pairs.push(("_rticket", request_ticket.to_string()));
-        query = super::encode_app_query(&pairs);
+        let query = encode_app_query(&pairs);
         let url = format!("https://api5-normal-sinfonlineb.fqnovel.com{api_path}?{query}");
         if branch_of(&url, body, khronos) == 0 {
             let mut headers = vec![
@@ -892,12 +829,7 @@ pub fn signed_metadata(
     None
 }
 
-pub fn tab_request(
-    vid: &str,
-    identity: &DeviceIdentity,
-    api_base: &str,
-    process: &Process,
-) -> SignedRequest {
+pub fn tab_request(vid: &str, identity: &DeviceIdentity, api_base: &str) -> SignedRequest {
     let ticket = now_ms();
     let ts = ticket / 1000;
     let query = super::encode_app_query(&[
@@ -942,10 +874,49 @@ pub fn tab_request(
         ("x-ss-dp".to_string(), "8662".to_string()),
     ];
     headers.extend(sign_player_with(&query, None, ts, None, None));
-    let _ = process;
     SignedRequest {
         url,
         headers,
         body: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v3_medusa_vector() {
+        let device = DeviceProfile {
+            device_id: "123456789012345678".into(),
+            iid: "1".into(),
+            cdid: "1".into(),
+            version_code: "73932".into(),
+            version_name: "7.3.9.32".into(),
+        };
+        let process = Process {
+            nonce: "AQEBAQEBAQEBAQEBAQEBAQEB".into(),
+            started_ms: 1700000000000,
+        };
+        let r = 530242871;
+        let out = build_medusa_values(
+            "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v?aid=1&foo=bar",
+            None,
+            1700000000,
+            &device,
+            &process,
+            MedusaValues {
+                message_rand: r,
+                env_launch_rand: r,
+                env_pid_rand: r,
+                random: r,
+                xm_rand: r,
+                now: 1700000000,
+            },
+        );
+        assert_eq!(
+            out,
+            include_str!("../../tests/fixtures/v3-medusa.txt").trim()
+        );
     }
 }

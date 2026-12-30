@@ -1,8 +1,8 @@
 //! Playback 551 Argus/Ladon signing. Ported from playback-signature.js.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::{
-    b64_encode, hex_decode, hex_lower, md5, pad16, query_param, random_bytes, random_u32,
-    read_u64_le, sm3, u64_rol, u64_ror,
+    Proto, b64_encode, hex_decode, hex_lower, md5, pad16, query_param, random_bytes, read_u64_le,
+    sm3, u64_rol, u64_ror,
 };
 
 const LICENSE_ID: i64 = 1611921764;
@@ -11,32 +11,6 @@ const AES_KEY: &str = "d31e3718288a1027baab59f146a09a9c";
 const AES_IV: &str = "ea180a0336ed352fcd24e4d50018ae54";
 const MAGIC8: [u8; 8] = [0xf2, 0xf7, 0xfc, 0xff, 0xf2, 0xf7, 0xfc, 0xff];
 const TAIL9: [u8; 9] = [0xea, 0xfb, 0x2c, 0xfe, 0x85, 0x68, 0x51, 0x91, 0x54];
-
-fn varint(value: u64) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut n = value as u32 as u64;
-    while n >= 128 {
-        out.push((n as u8 & 127) | 128);
-        n >>= 7;
-    }
-    out.push(n as u8);
-    out
-}
-
-fn put_varint(tag: u64, value: u64, out: &mut Vec<u8>) {
-    out.extend_from_slice(&varint(tag << 3));
-    out.extend_from_slice(&varint(value));
-}
-
-fn put_bytes(tag: u64, value: &[u8], out: &mut Vec<u8>) {
-    out.extend_from_slice(&varint((tag << 3) | 2));
-    out.extend_from_slice(&varint(value.len() as u64));
-    out.extend_from_slice(value);
-}
-
-fn put_utf8(tag: u64, value: &str, out: &mut Vec<u8>) {
-    put_bytes(tag, value.as_bytes(), out);
-}
 
 fn simon_expand(key: [u64; 4]) -> Vec<u64> {
     let mut expanded = key.to_vec();
@@ -85,64 +59,42 @@ fn argus_sign(
     stub_hex: &str,
     ts: u64,
     aid: i64,
-    license_id: i64,
     device_id: &str,
-    install_id: &str,
     rand_field: i32,
 ) -> String {
-    let mut bean = Vec::new();
-    put_varint(1, 1077940818, &mut bean);
-    put_varint(2, 2, &mut bean);
-    put_varint(3, rand_field as u32 as u64, &mut bean);
-    put_utf8(
-        4,
-        &if aid == 0 {
-            "1967".into()
-        } else {
-            aid.to_string()
-        },
-        &mut bean,
-    );
-    put_utf8(5, device_id, &mut bean);
-    put_utf8(
-        6,
-        &(if license_id == 0 {
-            LICENSE_ID
-        } else {
-            license_id
-        })
-        .to_string(),
-        &mut bean,
-    );
-    put_utf8(
-        7,
-        &query_param(query, "version_name").unwrap_or_default(),
-        &mut bean,
-    );
-    put_utf8(8, "v04.04.05-ov-android", &mut bean);
-    put_varint(9, 134744640, &mut bean);
-    put_bytes(10, &[0u8; 8], &mut bean);
-    put_varint(11, 0, &mut bean);
-    put_varint(12, (ts << 1) as u32 as u64, &mut bean);
-    put_bytes(13, &body_hash(stub_hex), &mut bean);
-    put_bytes(14, &query_hash(query), &mut bean);
-    let mut nested = Vec::new();
-    put_varint(1, 1, &mut nested);
-    put_varint(2, 1, &mut nested);
-    put_varint(3, 1, &mut nested);
-    put_varint(7, 0xc792eccc, &mut nested);
-    put_bytes(15, &nested, &mut bean);
-    put_utf8(16, install_id, &mut bean);
-    put_utf8(20, "none", &mut bean);
-    put_varint(21, 738, &mut bean);
-    let mut nested2 = Vec::new();
-    put_utf8(1, "NX551J", &mut nested2);
-    put_varint(2, 8196, &mut nested2);
-    put_varint(4, 0x80e0d800, &mut nested2);
-    put_bytes(23, &nested2, &mut bean);
-    put_varint(25, 2, &mut bean);
+    let mut bean = Proto::new();
+    bean.varint(1, 1077940818);
+    bean.varint(2, 2);
+    bean.varint(3, rand_field as u32 as u64);
+    let app_id = if aid == 0 { 1967 } else { aid };
+    bean.utf8(4, &app_id.to_string());
+    bean.utf8(5, device_id);
+    bean.utf8(6, &LICENSE_ID.to_string());
+    bean.utf8(7, &query_param(query, "version_name").unwrap_or_default());
+    bean.utf8(8, "v04.04.05-ov-android");
+    bean.varint(9, 134744640);
+    bean.bytes(10, &[0u8; 8]);
+    bean.varint(11, 0);
+    bean.varint(12, (ts << 1) as u32 as u64);
+    bean.bytes(13, &body_hash(stub_hex));
+    bean.bytes(14, &query_hash(query));
+    let mut nested = Proto::new();
+    nested.varint(1, 1);
+    nested.varint(2, 1);
+    nested.varint(3, 1);
+    nested.varint(7, 0xc792eccc);
+    bean.message(15, &nested.into_bytes());
+    bean.utf8(16, "");
+    bean.utf8(20, "none");
+    bean.varint(21, 738);
+    let mut nested2 = Proto::new();
+    nested2.utf8(1, "NX551J");
+    nested2.varint(2, 8196);
+    nested2.varint(4, 0x80e0d800);
+    bean.message(23, &nested2.into_bytes());
+    bean.varint(25, 2);
 
-    let protobuf = pad16(&bean);
+    let protobuf = pad16(&bean.into_bytes());
     let sign_key = hex_decode(SIGN_KEY).expect("sign key");
     let key = [
         read_u64_le(&sign_key, 0),
@@ -152,7 +104,7 @@ fn argus_sign(
     ];
     let mut framed = Vec::with_capacity(8 + protobuf.len() + 9);
     framed.extend_from_slice(&MAGIC8);
-    for chunk in protobuf.chunks_exact(16) {
+    for chunk in protobuf.as_chunks::<16>().0 {
         let left = u64::from_le_bytes(chunk[..8].try_into().unwrap());
         let right = u64::from_le_bytes(chunk[8..].try_into().unwrap());
         let (x, y) = simon_encrypt(left, right, key);
@@ -175,7 +127,7 @@ fn argus_sign(
     b64_encode(&out)
 }
 
-fn ladon_encrypt(ts: u64, license_id: i64, aid: i64, random_bytes: [u8; 4]) -> String {
+fn ladon_encrypt(ts: u64, aid: i64, random_bytes: [u8; 4]) -> String {
     let aid_text = aid.to_string();
     let mut input = Vec::new();
     input.extend_from_slice(&random_bytes);
@@ -198,19 +150,10 @@ fn ladon_encrypt(ts: u64, license_id: i64, aid: i64, random_bytes: [u8; 4]) -> S
         b0 = x8;
         b8 = queue.remove(0);
     }
-    let text = format!(
-        "{}-{}-{}",
-        ts,
-        if license_id == 0 {
-            LICENSE_ID
-        } else {
-            license_id
-        },
-        aid_text
-    );
+    let text = format!("{ts}-{LICENSE_ID}-{aid_text}");
     let padded = pad16(text.as_bytes());
     let mut out = Vec::with_capacity(padded.len());
-    for chunk in padded.chunks_exact(16) {
+    for chunk in padded.as_chunks::<16>().0 {
         let mut a = u64::from_le_bytes(chunk[..8].try_into().unwrap());
         let mut b = u64::from_le_bytes(chunk[8..].try_into().unwrap());
         for key in &table[..34] {
@@ -243,36 +186,19 @@ pub fn sign_player_with(
         let bytes = random_bytes::<4>();
         i32::from_le_bytes(bytes)
     });
-    let ladon_random = ladon_random.unwrap_or_else(|| random_bytes::<4>());
+    let ladon_random = ladon_random.unwrap_or_else(random_bytes::<4>);
     let device_id = query_param(query, "device_id").unwrap_or_default();
     let mut headers = vec![
         ("x-ss-req-ticket".into(), (ts * 1000).to_string()),
         ("x-khronos".into(), ts.to_string()),
-        (
-            "x-ladon".into(),
-            ladon_encrypt(ts, LICENSE_ID, aid, ladon_random),
-        ),
+        ("x-ladon".into(), ladon_encrypt(ts, aid, ladon_random)),
         (
             "x-argus".into(),
-            argus_sign(
-                query, &stub, ts, aid, LICENSE_ID, &device_id, "", rand_field,
-            ),
+            argus_sign(query, &stub, ts, aid, &device_id, rand_field),
         ),
     ];
     if !stub.is_empty() {
         headers.push(("x-ss-stub".into(), stub));
     }
     headers
-}
-
-pub fn sign_player(query: &str, body: Option<&[u8]>, ts: u64) -> Vec<(String, String)> {
-    sign_player_with(query, body, ts, None, None)
-}
-
-pub fn _unused(x: &[u8; 4]) -> u32 {
-    u32::from_le_bytes(*x)
-}
-
-pub fn _unused_random() -> u32 {
-    random_u32()
 }

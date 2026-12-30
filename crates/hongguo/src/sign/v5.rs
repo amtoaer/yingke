@@ -1,7 +1,7 @@
 //! v04.10.03 mobile playback signing. Ported from v5-sign.js; the real-device
 //! medusa layout follows openhongguo's sign/medusa_device.go.
 //! SPDX-License-Identifier: GPL-3.0-only
-use super::aes::{AesV3V5, key_hash, xmxor};
+use super::aes::{encrypt_v5, key_hash, xmxor};
 use super::v3::HASH_TABLE;
 use super::v3::{Process, SignedRequest, get_iv, sum_md5};
 use super::{
@@ -54,10 +54,13 @@ pub fn hash_f13_v5(query: &[u8; 32], body: &[u8; 16], ts: u32) -> [u8; 20] {
     data.extend_from_slice(&le32(ts));
     data.extend_from_slice(&pad);
     data.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0x01, 0xa0]);
-    let mut di = Vec::new();
-    for chunk in data.chunks_exact(4) {
-        di.push(u32::from_be_bytes(chunk.try_into().unwrap()));
-    }
+    let mut di: Vec<_> = data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(u32::from_be_bytes)
+        .collect();
     let mut di0 = di[0];
     for i in 0..112 {
         let x = di[i + 1];
@@ -367,7 +370,7 @@ fn medusa_v5(
     packed.push((key_rand >> 24) as u8);
     let key_a: [u8; 16] = md5(&sign_key[..16]);
     let iv = md5(&sign_key[16..32]);
-    let encrypted = AesV3V5::new(&key_a, ts).encrypt(&packed, &iv);
+    let encrypted = encrypt_v5(&key_a, ts, &packed, &iv);
     let mut prefix = Vec::new();
     prefix.extend_from_slice(&le32(5));
     prefix.extend_from_slice(&hex_decode(V5_MAGIC_HEX).unwrap());
@@ -409,10 +412,7 @@ pub fn helios_v5(ts: u32, random: u32) -> String {
         b8 = queue.remove(0);
     }
     let text = format!("{ts}-{V5_LICENSE}-8662");
-    let fill = (16 - text.len() % 16) as u8;
-    let pad_len = ((text.len() + 1 + 15) / 16) * 16;
-    let mut pad = vec![fill; pad_len];
-    pad[..text.len()].copy_from_slice(text.as_bytes());
+    let pad = super::pad16(text.as_bytes());
     let mut output = le32(random).to_vec();
     for at in (0..pad.len()).step_by(16) {
         let mut a = u64::from_le_bytes(pad[at..at + 8].try_into().unwrap());

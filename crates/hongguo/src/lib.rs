@@ -412,23 +412,10 @@ impl Provider {
             return Err(Error::Url);
         }
         let response = self.client.get(url).send().await.map_err(net)?;
-        Self::body(response, max).await
-    }
-    async fn body(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>> {
         if !response.status().is_success() {
             return Err(Error::Status(response.status().as_u16()));
         }
-        if response.content_length().is_some_and(|n| n > max as u64) {
-            return Err(Error::Limit);
-        }
-        let mut data = vec![];
-        while let Some(chunk) = response.chunk().await.map_err(net)? {
-            if data.len() + chunk.len() > max {
-                return Err(Error::Limit);
-            }
-            data.extend_from_slice(&chunk);
-        }
-        Ok(data)
+        read_body(response, max).await
     }
     pub async fn fetch(&self, q: &Query) -> Result<Page> {
         let bytes = self.bytes(q.url()?, 4_000_000).await?;
@@ -460,6 +447,20 @@ pub struct Availability {
     pub protected: Option<bool>,
     pub slots: usize,
 }
+async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>> {
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        return Err(Error::Limit);
+    }
+    let mut data = vec![];
+    while let Some(chunk) = response.chunk().await.map_err(net)? {
+        if data.len() + chunk.len() > max {
+            return Err(Error::Limit);
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
 fn image_bytes(bytes: Vec<u8>) -> Result<Vec<u8>> {
     if bytes.starts_with(b"\xff\xd8\xff")
         || bytes.starts_with(b"\x89PNG\r\n\x1a\n")

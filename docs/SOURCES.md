@@ -46,11 +46,11 @@
 
 | 功能 | 入口 |
 | --- | --- |
-| 目录请求和缓存 | `crates/desktop/src/net.rs` 中的 `Network::start`、`fetch` 和 `clean` |
+| 目录请求和缓存 | `crates/desktop/src/net.rs` 中的 `NetworkWorker`、`fetch` 和 `net/cache.rs` 中的 `DiskCache` |
 | 官网与 App 的请求顺序、错误处理 | `crates/hongguo/src/service.rs` 中的 `Service::page` 和 `permit_fallback` |
 | 官网页面与公开播放入口 | `crates/hongguo/src/lib.rs` 中的 `Provider::fetch` 和 `play.rs` 中的 `Provider::watch` |
-| App 搜索、分类、榜单与演员 | `crates/hongguo/src/app/source.rs` 中的 `page_search`、`page_catalog`、`page_rank`、`page_stars` 和 `page_actor` |
-| App 分集、播放与弹幕 | 同文件中的 `detail`、`resolve_stream` 和 `comments_impl` |
+| App 搜索、分类、榜单与演员 | `crates/hongguo/src/app/catalogue.rs` 中的 `page_search`、`page_catalog`、`page_rank`、`page_stars` 和 `page_actor` |
+| App 分集、播放与弹幕 | `app/catalogue.rs` 中的 `detail`、`app/playback.rs` 中的 `resolve_stream` 和 `app/comments.rs` 中的 `comments_impl` |
 | 播放和续看 | `crates/desktop/src/playback.rs` 管理播放会话，`yingke-store` 保存追剧、进度和偏好 |
 
 ## 请求优先级对照

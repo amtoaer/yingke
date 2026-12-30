@@ -2,7 +2,7 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 use std::sync::OnceLock;
 
-use super::{b64_decode, md5, sm3, u64_rol, u64_ror, xor_bytes};
+use super::{b64_decode, sm3};
 
 const SBOX_B64: &str = "+n0Ia5xZs0sEXznQOEqRmQBnpiCf9U2Ccybu3xhmgzOAAxn72f6uqqmwUsYL83klTni0NqxdGieeiNu9PGPsSRXBMB/cuFbUbM3KCUPINaPvHvSW0vwOcnuUhNHqRVpiAj/TEoE0K91+5ijypUYTATsh9mE3KSoN7Yyvv51cuyR2D3XkU4nhmI2xmmVwT1RMWKtub4sjxAcRDLrPoKSO2AU9FLLadMPX577Wf95IFj6FkKFVt3dCIsmGUC4X+WQxLJvxbRxEaOPpqJOXyzJX6+Vxaq3AzMfF/WAdoi1Hp+JRaV56zgpBtpWP97mH4DoGEIq1+FvV8LyS/3wvwugbQOwb2r26mJEMsiuDQTRn+wrYdrVGBVlhI3WQhyrjUBVMrLF5667llUcEaPCGPVGLD8qO5LlO8hKCvA7V9+8oJc9bXelqVQLhM76T5/WtnT45JKji+hdX0HoNCDDWuKON/QeaxB5uImSX0h2wv0VmP2zd2yeApxHcpsVS+MC2yFwAc2B7oBkTqsk1SEvTpM2fmfMQREBUfin0Bh+iq6EvPPavhWI2IX9e3yAas7Tm/3KEj2UmlFp36kN4x0rMLBRrxuh0U/zUHM4xcAMYjJY4MonxOl/X+alpt2M3WMI7w3HLnpIBigtNiJu7T21v4P6lSd5WFgntnMEt7oF92XzRLkJbTcGmXepE/UVOG6E/0YnhfS+q26utWcuxzpooyeD2cDlK1/8w9d28VzsRjbLuALbmGlp8+d7EzS6Au7lMpZ+ECMZvQmzwJ+eLOpxR+2chdUExp8ogQyq3v9l68rX4jCwjg0+PYKAEEzcU4wHFY2ZcdIHfWL1okD3SszT0GZMyKdZJrg1L2AeerB4tC0C4crp2EHGo5FYdSP7lwkeR2ocmnR+Ia8CYviUJlzOjhRZef9xuVOn3qcjow3fQgivsAmKKkg4+sA8F8/GWeDiGNhg8JM8KtFPMYWWkx5TVFX5t73kiNRJqjlIGVXtGZFCV4gzt0xcDopuZ6xz8r9Rzafpf9ywev8jh8592gHFIqpStZPuJxmDDMrNN0uBE3V+oscdoIzTJbRJ/t+sVvqnReJOgDJKk10fjisJwqyZBmnmn2BSFj8BvVtCMEbkuPOKdzw7eA11GPs04Qw8zWtkaZWwiO/wwpojqN6K0jY5RnNZA7vn4hPSul+nKCkVnVwQvg1zVxcSCtqORmB9KrJaBbssbCQivGJVJfVTt+hYxOtq4ZvWl8f4QAQZ0zGPffCgl9s6yT4vlvIdpu4YhBwA25wtQWZsc6GJYGWHyvSdeuh3mmUI9DSq13Fsp8C1MU3tqc04/df9LoTUXVXI5INOw/e8C7Hd+5CvbkMEFnnrUUmskEw==";
 const V5_SBOX_HEX: &str = concat!(
@@ -52,17 +52,17 @@ fn flat(rows: &[[u8; 4]; 4]) -> [u8; 16] {
 
 fn aes_mix(rows: &mut [[u8; 4]; 4]) {
     let xt = |x: u8| -> u8 { x.wrapping_shl(1) ^ if x & 0x80 != 0 { 0x1b } else { 0 } };
-    for i in 0..4 {
-        let t = rows[0][i] ^ rows[1][i] ^ rows[2][i] ^ rows[3][i];
-        let u = rows[0][i];
-        rows[0][i] ^= t ^ xt(rows[0][i] ^ rows[1][i]);
-        rows[1][i] ^= t ^ xt(rows[1][i] ^ rows[2][i]);
-        rows[2][i] ^= t ^ xt(rows[2][i] ^ rows[3][i]);
-        rows[3][i] ^= t ^ xt(rows[3][i] ^ u);
+    let [a, b, c, d] = rows;
+    for i in 0..a.len() {
+        let t = a[i] ^ b[i] ^ c[i] ^ d[i];
+        let u = a[i];
+        a[i] ^= t ^ xt(a[i] ^ b[i]);
+        b[i] ^= t ^ xt(b[i] ^ c[i]);
+        c[i] ^= t ^ xt(c[i] ^ d[i]);
+        d[i] ^= t ^ xt(d[i] ^ u);
     }
 }
 
-const V3_CON: [[usize; 4]; 4] = [[1, 0, 2, 3], [1, 3, 0, 2], [0, 1, 3, 2], [1, 0, 2, 3]];
 const V3_CON2: [[usize; 4]; 4] = [[1, 0, 2, 3], [2, 0, 3, 1], [0, 1, 3, 2], [1, 0, 2, 3]];
 const V3_ORDER: [[usize; 16]; 4] = [
     [0, 9, 14, 11, 4, 13, 2, 7, 8, 1, 6, 15, 12, 5, 10, 3],
@@ -71,172 +71,6 @@ const V3_ORDER: [[usize; 16]; 4] = [
     [0, 9, 14, 11, 4, 13, 2, 7, 8, 1, 6, 15, 12, 5, 10, 3],
 ];
 const V3_INIT: [u32; 4] = [0xca025ddc, 0x823dc546, 0xc9420583, 0xc298225f];
-
-pub struct AesV3 {
-    box_: &'static [u8],
-    con: [usize; 4],
-    con2: [usize; 4],
-    order: [usize; 16],
-    keys: Vec<[u8; 4]>,
-}
-
-impl AesV3 {
-    pub fn new(key: &[u8; 16], khronos: u32) -> Self {
-        let word = (khronos & 3) as usize;
-        let box_ = &sbox()[word * 256..(word + 1) * 256];
-        let init = V3_INIT[word];
-        let mut initial = [0u8; 16];
-        for i in 0..4 {
-            initial[i * 4..i * 4 + 4].copy_from_slice(&init.to_le_bytes());
-        }
-        let mut expanded = vec![0u8; 48];
-        let mixed = xor_bytes(&initial, key);
-        expanded[..16].copy_from_slice(&mixed);
-        let mut rounds = 8u32;
-        for i in 4..12usize {
-            let at = 4 * (i - 1);
-            let mut a = expanded[at];
-            let mut b = expanded[at + 1];
-            let mut c = expanded[at + 2];
-            let mut d = expanded[at + 3];
-            if i & 3 == 0 {
-                let t = ((init.wrapping_shr(rounds & 24) ^ box_[b as usize] as u32) & 255) as u8;
-                let old_a = a;
-                a = t;
-                let old_b = b;
-                b = box_[c as usize];
-                let old_c = c;
-                c = box_[d as usize];
-                d = box_[old_a as usize];
-                let _ = (old_b, old_c);
-            }
-            rounds = rounds.wrapping_add(2);
-            expanded[at + 4] = a ^ expanded[at - 12];
-            expanded[at + 5] = b ^ expanded[at - 11];
-            expanded[at + 6] = c ^ expanded[at - 10];
-            expanded[at + 7] = d ^ expanded[at - 9];
-        }
-        let mut keys = Vec::with_capacity(12);
-        for i in 0..12 {
-            let mut k = [0u8; 4];
-            k.copy_from_slice(&expanded[i * 4..i * 4 + 4]);
-            keys.push(k);
-        }
-        Self {
-            box_,
-            con: V3_CON[word],
-            con2: V3_CON2[word],
-            order: V3_ORDER[word],
-            keys,
-        }
-    }
-    fn add_con(&self, rows: &mut [[u8; 4]; 4], keys: &[[u8; 4]]) {
-        for i in 0..4 {
-            for j in 0..4 {
-                rows[i][j] ^= keys[i][self.con2[j]];
-            }
-        }
-    }
-    fn add(&self, rows: &mut [[u8; 4]; 4], keys: &[[u8; 4]]) {
-        for i in 0..4 {
-            for j in 0..4 {
-                rows[i][j] ^= keys[i][j];
-            }
-        }
-    }
-    fn sub(&self, rows: &mut [[u8; 4]; 4]) {
-        for i in 0..4 {
-            for j in 0..4 {
-                rows[i][j] = self.box_[rows[i][j] as usize];
-            }
-        }
-        let before = *rows;
-        for i in 0..4 {
-            rows[i] = before[self.con2[i]];
-        }
-    }
-    fn shift(&self, rows: &mut [[u8; 4]; 4]) {
-        let before = flat(rows);
-        for i in 0..16 {
-            rows[i / 4][i % 4] = before[self.order[i]];
-        }
-    }
-    fn shift_con(&self, rows: &mut [[u8; 4]; 4]) {
-        let old = *rows;
-        for i in 0..4 {
-            for j in 0..4 {
-                rows[i][j] = old[i][self.con2[j]];
-            }
-        }
-    }
-    fn block(&self, value: &[u8; 16]) -> [u8; 16] {
-        let mut rows = matrix(value);
-        self.add_con(&mut rows, &self.keys[0..4]);
-        for round in 1..3 {
-            self.sub(&mut rows);
-            self.shift(&mut rows);
-            if round == 1 {
-                self.shift_con(&mut rows);
-                aes_mix(&mut rows);
-            }
-            self.add_con(&mut rows, &self.keys[round * 4..round * 4 + 4]);
-        }
-        self.add(&mut rows, &self.keys[4..8]);
-        flat(&rows)
-    }
-    pub fn encrypt(&self, source: &[u8], iv: &[u8; 16]) -> Vec<u8> {
-        assert!(source.len() >= 248, "v3 AesV3 source too short");
-        let mut plaintext = [0u8; 32];
-        for i in 0..31 {
-            let at = i * 8;
-            let n0 = (source[at] >> 4) & 2;
-            let n1 = n0 | (source[at + 1] & 64);
-            let n2 = n1 | ((source[at + 2] >> 2) & 1);
-            let n3 = n2 | ((source[at + 3] << 3) & 128);
-            let n4 = n3 | ((source[at + 4] >> 1) & 4);
-            let n5 = n4 | ((source[at + 5] << 3) & 16);
-            let n6 = n5 | ((source[at + 6] << 5) & 32);
-            plaintext[i] = n6 | ((source[at + 7] >> 4) & 8);
-        }
-        plaintext[31] = 1;
-        let mut key = Vec::with_capacity(32);
-        let mut previous = *iv;
-        for i in 0..2 {
-            let mut block_in = [0u8; 16];
-            for j in 0..16 {
-                block_in[j] = plaintext[i * 16 + j] ^ previous[j];
-            }
-            let value = self.block(&block_in);
-            key.extend_from_slice(&value);
-            previous = value;
-        }
-        let mut out = source.to_vec();
-        for i in 0..31 {
-            let at = i * 8;
-            let k = key[i];
-            out[at] &= 0xdf;
-            out[at] |= (k << 4) & 32;
-            out[at + 1] &= 0xbf;
-            out[at + 1] |= k & 64;
-            out[at + 2] &= 0xfb;
-            out[at + 2] |= (k << 2) & 4;
-            out[at + 3] &= 0xef;
-            out[at + 3] |= (k >> 3) & 16;
-            out[at + 4] &= 0xf7;
-            out[at + 4] |= (k.wrapping_shl(1)) & 8;
-            out[at + 5] &= 0xfd;
-            out[at + 5] |= (k >> 3) & 2;
-            out[at + 6] &= 0xfe;
-            out[at + 6] |= (k >> 5) & 1;
-            out[at + 7] &= 0x7f;
-            out[at + 7] |= (k << 4) & 128;
-        }
-        let mut result = Vec::with_capacity(out.len() + 1);
-        result.push(*key.last().unwrap());
-        result.extend_from_slice(&out);
-        result
-    }
-}
 
 const V5_CON: [[usize; 4]; 4] = [[2, 0, 3, 1], [1, 3, 2, 0], [3, 2, 1, 0], [2, 3, 1, 0]];
 const V5_ORDER: [[usize; 16]; 4] = [
@@ -247,25 +81,25 @@ const V5_ORDER: [[usize; 16]; 4] = [
 ];
 const V5_INIT: [u32; 4] = [0xbbb5de72, 0xd4638d5b, 0x92a5f73b, 0x89f8a1c9];
 
-pub struct AesV3V5 {
+struct Carrier {
     box_: &'static [u8],
     con: [usize; 4],
     order: [usize; 16],
-    keys: Vec<[u8; 4]>,
+    keys: [[u8; 4]; 12],
 }
 
-impl AesV3V5 {
-    pub fn new(key: &[u8; 16], khronos: u32) -> Self {
-        let word = (khronos & 3) as usize;
-        let box_ = &v5_sbox()[word * 256..(word + 1) * 256];
-        let init = V5_INIT[word];
-        let mut initial = [0u8; 16];
-        for i in 0..4 {
-            initial[i * 4..i * 4 + 4].copy_from_slice(&init.to_le_bytes());
+impl Carrier {
+    fn new(
+        key: &[u8; 16],
+        box_: &'static [u8],
+        init: u32,
+        con: [usize; 4],
+        order: [usize; 16],
+    ) -> Self {
+        let mut expanded = [0u8; 48];
+        for (i, &byte) in key.iter().enumerate() {
+            expanded[i] = init.to_le_bytes()[i % 4] ^ byte;
         }
-        let mut expanded = vec![0u8; 48];
-        let mixed = xor_bytes(&initial, key);
-        expanded[..16].copy_from_slice(&mixed);
         let mut rounds = 8u32;
         for i in 4..12usize {
             let at = 4 * (i - 1);
@@ -287,16 +121,11 @@ impl AesV3V5 {
             expanded[at + 6] = c ^ expanded[at - 10];
             expanded[at + 7] = d ^ expanded[at - 9];
         }
-        let mut keys = Vec::with_capacity(12);
-        for i in 0..12 {
-            let mut k = [0u8; 4];
-            k.copy_from_slice(&expanded[i * 4..i * 4 + 4]);
-            keys.push(k);
-        }
+        let keys = std::array::from_fn(|i| expanded.as_chunks::<4>().0[i]);
         Self {
             box_,
-            con: V5_CON[word],
-            order: V5_ORDER[word],
+            con,
+            order,
             keys,
         }
     }
@@ -315,10 +144,8 @@ impl AesV3V5 {
         }
     }
     fn sub(&self, rows: &mut [[u8; 4]; 4]) {
-        for i in 0..4 {
-            for j in 0..4 {
-                rows[i][j] = self.box_[rows[i][j] as usize];
-            }
+        for byte in rows.as_flattened_mut() {
+            *byte = self.box_[*byte as usize];
         }
         let before = *rows;
         for i in 0..4 {
@@ -354,17 +181,8 @@ impl AesV3V5 {
         self.add(&mut rows, &self.keys[4..8]);
         flat(&rows)
     }
-    pub fn encrypt(&self, source: &[u8], iv: &[u8; 16]) -> Vec<u8> {
-        assert!(source.len() >= 248, "v5 AesV3 source too short");
-        const WIRE: [usize; 8] = [6, 5, 3, 4, 2, 7, 1, 0];
-        const COMPACT: [usize; 8] = [1, 7, 3, 6, 2, 0, 4, 5];
-        let mut plaintext = [0u8; 32];
-        for i in 0..31 {
-            for j in 0..8 {
-                plaintext[i] |= (((source[i * 8 + j] >> WIRE[j]) & 1) << COMPACT[j]) as u8;
-            }
-        }
-        plaintext[31] = 1;
+
+    fn pack(&self, plaintext: &[u8; 32], iv: &[u8; 16]) -> [u8; 32] {
         let mut first_in = [0u8; 16];
         for j in 0..16 {
             first_in[j] = plaintext[j] ^ iv[j];
@@ -378,19 +196,92 @@ impl AesV3V5 {
         let mut key = [0u8; 32];
         key[..16].copy_from_slice(&first);
         key[16..].copy_from_slice(&second);
-        let mut out = source.to_vec();
-        for i in 0..31 {
-            for j in 0..8 {
-                let at = i * 8 + j;
-                let bit = ((key[i] >> COMPACT[j]) & 1) << WIRE[j];
-                out[at] = (out[at] & !(1 << WIRE[j])) | bit;
-            }
-        }
-        let mut result = Vec::with_capacity(out.len() + 1);
-        result.push(key[31]);
-        result.extend_from_slice(&out);
-        result
+        key
     }
+}
+
+pub(super) fn encrypt_v3(key: &[u8; 16], khronos: u32, source: &[u8], iv: &[u8; 16]) -> Vec<u8> {
+    let word = (khronos & 3) as usize;
+    let carrier = Carrier::new(
+        key,
+        &sbox()[word * 256..(word + 1) * 256],
+        V3_INIT[word],
+        V3_CON2[word],
+        V3_ORDER[word],
+    );
+    assert!(source.len() >= 248, "v3 AesV3 source too short");
+    let mut plaintext = [0u8; 32];
+    for (i, slot) in plaintext[..31].iter_mut().enumerate() {
+        let at = i * 8;
+        let n0 = (source[at] >> 4) & 2;
+        let n1 = n0 | (source[at + 1] & 64);
+        let n2 = n1 | ((source[at + 2] >> 2) & 1);
+        let n3 = n2 | ((source[at + 3] << 3) & 128);
+        let n4 = n3 | ((source[at + 4] >> 1) & 4);
+        let n5 = n4 | ((source[at + 5] << 3) & 16);
+        let n6 = n5 | ((source[at + 6] << 5) & 32);
+        *slot = n6 | ((source[at + 7] >> 4) & 8);
+    }
+    plaintext[31] = 1;
+    let key = carrier.pack(&plaintext, iv);
+    let mut out = source.to_vec();
+    for (i, &k) in key[..31].iter().enumerate() {
+        let at = i * 8;
+        out[at] &= 0xdf;
+        out[at] |= (k << 4) & 32;
+        out[at + 1] &= 0xbf;
+        out[at + 1] |= k & 64;
+        out[at + 2] &= 0xfb;
+        out[at + 2] |= (k << 2) & 4;
+        out[at + 3] &= 0xef;
+        out[at + 3] |= (k >> 3) & 16;
+        out[at + 4] &= 0xf7;
+        out[at + 4] |= (k.wrapping_shl(1)) & 8;
+        out[at + 5] &= 0xfd;
+        out[at + 5] |= (k >> 3) & 2;
+        out[at + 6] &= 0xfe;
+        out[at + 6] |= (k >> 5) & 1;
+        out[at + 7] &= 0x7f;
+        out[at + 7] |= (k << 4) & 128;
+    }
+    let mut result = Vec::with_capacity(out.len() + 1);
+    result.push(key[31]);
+    result.extend_from_slice(&out);
+    result
+}
+
+pub(super) fn encrypt_v5(key: &[u8; 16], khronos: u32, source: &[u8], iv: &[u8; 16]) -> Vec<u8> {
+    let word = (khronos & 3) as usize;
+    let carrier = Carrier::new(
+        key,
+        &v5_sbox()[word * 256..(word + 1) * 256],
+        V5_INIT[word],
+        V5_CON[word],
+        V5_ORDER[word],
+    );
+    assert!(source.len() >= 248, "v5 AesV3 source too short");
+    const WIRE: [usize; 8] = [6, 5, 3, 4, 2, 7, 1, 0];
+    const COMPACT: [usize; 8] = [1, 7, 3, 6, 2, 0, 4, 5];
+    let mut plaintext = [0u8; 32];
+    for (i, slot) in plaintext[..31].iter_mut().enumerate() {
+        for j in 0..8 {
+            *slot |= ((source[i * 8 + j] >> WIRE[j]) & 1) << COMPACT[j];
+        }
+    }
+    plaintext[31] = 1;
+    let key = carrier.pack(&plaintext, iv);
+    let mut out = source.to_vec();
+    for (i, &k) in key[..31].iter().enumerate() {
+        for j in 0..8 {
+            let at = i * 8 + j;
+            let bit = ((k >> COMPACT[j]) & 1) << WIRE[j];
+            out[at] = (out[at] & !(1 << WIRE[j])) | bit;
+        }
+    }
+    let mut result = Vec::with_capacity(out.len() + 1);
+    result.push(key[31]);
+    result.extend_from_slice(&out);
+    result
 }
 
 pub fn key_hash(sign_key: &[u8], random: u32) -> ([u8; 32], [u8; 4]) {
@@ -410,9 +301,9 @@ pub fn xmxor(data: &[u8], key: &[u8]) -> Vec<u8> {
         let at = (i * 4) & 28;
         let d0 = key[at];
         let d1 = key[at + 1];
-        let mut d2 = ((data[i] << 4) | (data[i] >> 4)).wrapping_add(d0);
+        let mut d2 = data[i].rotate_right(4).wrapping_add(d0);
         d2 = (!d2) ^ d1;
-        d2 = (d2 << 3) | (d2 >> 5);
+        d2 = d2.rotate_left(3);
         d2 = d2.wrapping_add(d1);
         d2 ^= d0;
         encoded[data.len() - i - 1] = !d2;
@@ -424,11 +315,10 @@ pub fn xmxor(data: &[u8], key: &[u8]) -> Vec<u8> {
     let first = encoded[0];
     encoded[0] = (!last).wrapping_add(first);
     encoded[1] = (encoded[0] ^ encoded[encoded.len() - 1] ^ 254).wrapping_add(encoded[1]);
-    encoded[2] = encoded[2]
-        .wrapping_add((last.wrapping_sub(first)) ^ ((encoded[1] << 3) | (encoded[1] >> 5)) ^ 2);
+    encoded[2] =
+        encoded[2].wrapping_add((last.wrapping_sub(first)) ^ encoded[1].rotate_left(3) ^ 2);
     for i in 0..encoded.len() - 4 {
-        let temp =
-            ((encoded[i + 2] << 3) | (encoded[i + 2] >> 5)) ^ encoded[i + 1] ^ ((i + 3) as u8);
+        let temp = encoded[i + 2].rotate_left(3) ^ encoded[i + 1] ^ ((i + 3) as u8);
         encoded[i + 3] = (!temp).wrapping_add(encoded[i + 3]);
     }
     let len = encoded.len();
@@ -439,12 +329,4 @@ pub fn xmxor(data: &[u8], key: &[u8]) -> Vec<u8> {
     }
     encoded[0] = (encoded[0] ^ encoded[1]).wrapping_add(sum);
     encoded
-}
-
-pub fn md5_key_hash(sign_key: &[u8; 32], random: u32) -> ([u8; 32], [u8; 4]) {
-    key_hash(sign_key, random)
-}
-
-pub fn _md5(data: &[u8]) -> [u8; 16] {
-    md5(data)
 }
