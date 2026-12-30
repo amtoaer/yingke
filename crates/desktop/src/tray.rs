@@ -6,13 +6,16 @@ use rune::{
 use yingke_core::ThemeMode;
 
 fn tray_icon(mode: ThemeMode, system_dark: bool) -> Option<TrayIcon> {
-    let color = if mode.is_dark(!system_dark) {
-        "black"
+    let (bg, fg) = if mode.is_dark(!system_dark) {
+        ("black", "white")
     } else {
-        "white"
+        ("white", "black")
     };
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {0} {0}" color="{color}">{1}</svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+            <rect width="22" height="22" rx="5" fill="{bg}"/>
+            <svg x="3" y="3" width="16" height="16" viewBox="0 0 {0} {0}" color="{fg}">{1}</svg>
+        </svg>"#,
         LOGO.view, LOGO.body,
     );
     let (w, h, pixels) = svg_rgba_with_options(svg.as_bytes(), &SvgRasterOptions::new(64)).ok()?;
@@ -123,23 +126,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tray_icons_share_a_transparent_outline_and_contrast_with_the_desktop() {
+    fn tray_icons_contrast_the_logo_with_a_rounded_background() {
         let light = tray_icon(ThemeMode::Light, false).unwrap();
         let dark = tray_icon(ThemeMode::Dark, true).unwrap();
         assert_eq!(tray_icon(ThemeMode::System, true).unwrap(), light);
         assert_eq!(tray_icon(ThemeMode::System, false).unwrap(), dark);
         assert_eq!(tray_icon(ThemeMode::Light, true).unwrap(), light);
         assert_eq!(tray_icon(ThemeMode::Dark, false).unwrap(), dark);
+        let size = light.width as usize;
         let (light, _) = light.rgba.as_chunks::<4>();
         let (dark, _) = dark.rgba.as_chunks::<4>();
-        assert!(light.iter().any(|p| p[3] == 0));
-        assert!(light.iter().any(|p| p[3] == 255));
+        assert_eq!(light[0][3], 0);
         for (a, b) in light.iter().zip(dark) {
             assert_eq!(a[3], b[3]);
-            if a[3] == 255 {
-                assert_eq!(a[..3], [255; 3]);
-                assert_eq!(b[..3], [0; 3]);
-            }
+        }
+        let white = [255; 4];
+        let black = [0, 0, 0, 255];
+        for (pixels, bg, fg) in [(light, white, black), (dark, black, white)] {
+            let middle = &pixels[size / 2 * size..];
+            assert_eq!(middle[size / 8], bg);
+            assert_eq!(middle[size / 4], fg);
+            assert_eq!(middle[size / 2], fg);
         }
     }
 }

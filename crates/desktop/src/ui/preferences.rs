@@ -103,7 +103,7 @@ fn tray_icons(t: T, selected: ThemeMode) -> El {
             .border(1., if active { t.primary } else { t.border })
             .hover_border(t.ring);
         if mode != ThemeMode::System {
-            let (fg, bg) = if mode == ThemeMode::Light {
+            let (bg, fg) = if mode == ThemeMode::Light {
                 (Color::WHITE, Color::BLACK)
             } else {
                 (Color::BLACK, Color::WHITE)
