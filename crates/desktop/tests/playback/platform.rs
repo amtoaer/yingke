@@ -63,6 +63,11 @@ fn close_to_tray() -> Result<()> {
     assert_eq!(app.worker()?, worker);
     desk.pointer.click(1268, 789)?;
     wait_for_windows(true, false)?;
+    desk.run("swaymsg", &["-q", &format!("[pid={}] kill", app.pid())])?;
+    wait_for_windows(false, false)?;
+    Process(desk.command(APP).spawn()?).finish()?;
+    wait_for_windows(true, false)?;
+    assert_eq!(app.worker()?, worker);
     desk.key("w")?;
     wait_for_windows(true, true)?;
     desk.run("swaymsg", &["-q", r#"[title="^映刻$"] kill"#])?;

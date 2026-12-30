@@ -9,7 +9,7 @@ mod tray;
 mod ui;
 use playback::Panel;
 use rune::{App, AppSpec, CloseResponse, ColorScheme, Key, KeyEvent, MediaKey, Tx};
-use state::{Route, State};
+use state::{Options, Route, State};
 
 const APP_ID: &str = "io.github.amtoaer.Yingke";
 
@@ -112,10 +112,18 @@ fn main() {
         }
         if arg == "--help" || arg == "-h" {
             println!(
-                "映刻 · 原生短剧客户端\n\n  yingke\n  yingke --search 关键词 | --show 剧集ID | --history\n  yingke --show 剧集ID [--episode 集号 | --continue]\n  yingke --stars | --actor 演员ID | --catalog\n\n  --paused         暂停起播\n  --null-audio     使用静音测试输出\n  --window         使用独立视频窗口\n  --hwdec MODE     auto / vulkan / nvdec / vaapi / no\n\n  Ctrl+K 搜索    ? 快捷键"
+                "映刻 · 原生短剧客户端\n\n  yingke [选项]\n\n  --paused         暂停起播\n  --null-audio     使用静音测试输出\n  --window         使用独立视频窗口\n  --hwdec MODE     auto / vulkan / nvdec / vaapi / no\n\n  Ctrl+K 搜索    ? 快捷键"
+            );
+            #[cfg(feature = "test-fixture")]
+            println!(
+                "\n测试导航\n  yingke --search 关键词 | --show 剧集ID | --history\n  yingke --show 剧集ID [--episode 集号 | --continue]\n  yingke --stars | --actor 演员ID | --catalog"
             );
             return;
         }
+    }
+    let options = Options::parse();
+    if !rune::single_instance(APP_ID) {
+        return;
     }
     let spec = AppSpec {
         min_size: Some((360., 340.)),
@@ -128,13 +136,17 @@ fn main() {
     tray::SystemTray::follow_system(app.handle());
     let handle = app.handle();
     let main = app.handle();
-    app.init_send(move || State::prepare(handle), |init| init())
+    app.init_send(move || State::prepare(handle, options), |init| init())
         .on_window(move |window| {
             let window = window.clone();
             main.update(move |s, _| s.main_window = Some(window));
         })
         .color_scheme(ColorScheme::System)
         .media_keys()
+        .on_reopen(|s, _, _| {
+            s.activate_main(None);
+            true
+        })
         .on_close_request(State::close_request)
         .on_close(State::shutdown)
         .on_quit(State::shutdown)

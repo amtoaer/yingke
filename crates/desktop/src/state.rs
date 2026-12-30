@@ -9,7 +9,8 @@ use crate::{
 use lru::LruCache;
 use navigation::{CachedPage, ListItem};
 pub use navigation::{Route, Tail};
-use options::{Options, Watch};
+pub use options::Options;
+use options::Watch;
 use rune::{AppHandle, TextEdit, Tx, Waker, WindowHandle};
 use std::{
     num::NonZeroUsize,
@@ -69,8 +70,7 @@ pub struct State {
     pub full: std::cell::Cell<bool>,
 }
 impl State {
-    pub fn prepare(app: AppHandle<Self>) -> impl FnOnce() -> Self {
-        let options = Options::parse();
+    pub fn prepare(app: AppHandle<Self>, options: Options) -> impl FnOnce() -> Self {
         let dirs =
             directories::ProjectDirs::from("org", "yingke", "yingke").expect("找不到用户目录");
         let db = dirs.data_dir().join("library.sqlite3");
@@ -292,6 +292,7 @@ impl State {
                     (0, 0.)
                 }
             }
+            #[cfg(any(test, feature = "test-fixture"))]
             Watch::Episode(n) => {
                 let Some(idx) = show.episode_number(n) else {
                     let listed = show.episodes.len();

@@ -65,12 +65,7 @@ impl SystemTray {
                 }
                 _ => return,
             };
-            handle.update(move |s, _| {
-                if let Some(tray) = &mut s.tray {
-                    tray.hidden = false;
-                    tray.app.activate(token.unwrap_or_default());
-                }
-            });
+            handle.update(move |s, _| s.activate_main(token));
         })
         .ok()?;
         Some(Self {
@@ -97,6 +92,15 @@ impl State {
             tray.set_mode(mode);
         }
         self.persist();
+    }
+
+    pub fn activate_main(&mut self, token: Option<String>) {
+        if let Some(tray) = &mut self.tray {
+            tray.hidden = false;
+        }
+        if let Some(window) = &self.main_window {
+            window.activate(token.unwrap_or_default());
+        }
     }
 
     pub fn restore_from_tray(&mut self) {

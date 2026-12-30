@@ -94,7 +94,12 @@ fn pair(root: &Path, bin: &Path, sample: Option<&Path>) -> Result<()> {
     run(Command::new(&app).arg("--version"))?;
     let help = output(Command::new(&app).arg("--help"))?;
     ensure!(
-        help.contains("--episode") && !help.contains("--api") && !help.contains("--app"),
+        help.contains("--window")
+            && help.contains("--hwdec")
+            && !help.contains("--episode")
+            && !help.contains("--search")
+            && !help.contains("--api")
+            && !help.contains("--app"),
         "unexpected CLI options"
     );
     let status = Command::new("grep")

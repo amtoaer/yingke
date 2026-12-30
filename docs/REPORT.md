@@ -12,12 +12,7 @@
 
 ## 你现在可以做什么
 
-在 Linux x86_64 上，进入 `dist/` 或解压后的 Linux 包目录。下面两条命令分别播放首集和从上次进度续看，均需联网。去掉 `--null-audio` 即可使用系统音频。
-
-```sh
-./yingke --show 7481108346636864536 --episode 1 --null-audio
-./yingke --show 7481108346636864536 --continue --null-audio
-```
+在 Linux x86_64 上，进入 `dist/` 或解压后的 Linux 包目录，运行 `./yingke --null-audio`。按 `Ctrl + K`，输入剧集 ID `7481108346636864536` 并按回车，在详情页选择首集或续看。播放需要联网。去掉 `--null-audio` 即可使用系统音频。
 
 ## 三种来源的结果
 
