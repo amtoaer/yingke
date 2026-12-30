@@ -6,7 +6,7 @@ base=yingke-0.2.0
 linux=$base-linux-x86_64
 test -x dist/yingke && test -x dist/yingke-mpv
 desktop-file-validate packaging/io.github.amtoaer.Yingke.desktop
-python3 scripts/notices.py
+cargo run --locked --offline --quiet -p yingke-packaging --example notices
 tarargs=(--sort=name --numeric-owner --owner=0 --group=0 --mtime='@0' --exclude='__pycache__' --exclude='*.pyc')
 tar "${tarargs[@]}" --transform="s|^|$linux/|" -cf - \
     README.md LICENSE Cargo.lock docs licenses packaging/io.github.amtoaer.Yingke.{svg,desktop} \

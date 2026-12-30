@@ -3282,6 +3282,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "yingke-packaging"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "yingke-store"
 version = "0.2.0"
 dependencies = [

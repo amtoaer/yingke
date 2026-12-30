@@ -74,7 +74,7 @@ cargo build --locked --release --workspace --bins
 <details>
 <summary>可选的 ByteVC2 转码与发行打包</summary>
 
-- 依次执行 `./scripts/release` 和 `./scripts/package`，在 `dist/` 生成两个可执行文件、Linux 标准包、源码包、校验文件及 Arch Linux 的 PKGBUILD。打包还需 Python 3、GNU tar、zstd、binutils 和 desktop-file-utils。
+- 依次执行 `./scripts/release` 和 `./scripts/package`，在 `dist/` 生成两个可执行文件、Linux 标准包、源码包、校验文件及 Arch Linux 的 PKGBUILD。打包还需 GNU tar、zstd、binutils 和 desktop-file-utils。
 - 在 Linux x86_64 上单独运行 `./scripts/build-bytevc2.sh` 可生成转码组件包、对应源码包和校验文件，输出到 `dist/bytevc2/`。构建组件还需 curl、make 和 patch。
 
 </details>

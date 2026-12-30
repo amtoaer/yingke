@@ -42,6 +42,10 @@ check_pair() {
 check_pair "$stage/$linux" "$stage/$linux"
 desktop-file-validate "$stage/$linux/packaging/io.github.amtoaer.Yingke.desktop"
 test -f "$stage/$linux/licenses/LICENSE-Rune"
+for file in cargo-packages.txt cargo-notices.txt; do
+    test -s "$stage/$linux/licenses/$file"
+    cmp "$stage/$linux/licenses/$file" "$stage/$name/licenses/$file"
+done
 TEST_WORKER="$stage/$linux/yingke-mpv" tests/run.sh worker
 echo 'PASS Linux binary pair, worker playback and source archive'
 
@@ -58,7 +62,7 @@ if command -v makepkg >/dev/null; then
     bsdtar -xf "$stage/build/$name"-*.pkg.tar.zst -C "$stage/arch"
     check_pair "$stage/arch" "$stage/arch/usr/bin"
     desktop-file-validate "$stage/arch/usr/share/applications/io.github.amtoaer.Yingke.desktop"
-    test -f "$stage/arch/usr/share/doc/yingke/licenses/LICENSE-Rune"
+    diff -qr "$stage/$linux/licenses" "$stage/arch/usr/share/doc/yingke/licenses"
     cp "$stage/build/$name"-*.pkg.tar.zst "$dir/"
     (cd "$dir" && sed -i '/\.pkg\.tar\.zst$/d' SHA256SUMS && sha256sum "$name"-*.pkg.tar.zst >>SHA256SUMS)
     echo 'PASS Arch binary pair and desktop entry'
