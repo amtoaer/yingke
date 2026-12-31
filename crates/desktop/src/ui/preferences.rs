@@ -291,5 +291,12 @@ pub(super) fn page(s: &S, t: T, l: &Layout) -> El {
         .child(rule(t))
         .child(sub(t, "内容来源"))
         .child(hint(t, "红果短剧").w(w).wrap())
-        .child(hint(t, "映刻 0.2.0  ·  Rune  /  libmpv  ·  Linux x86_64"))
+        .child(hint(
+            t,
+            concat!(
+                "映刻 ",
+                env!("CARGO_PKG_VERSION"),
+                "  ·  Rune  /  libmpv  ·  Linux x86_64"
+            ),
+        ))
 }

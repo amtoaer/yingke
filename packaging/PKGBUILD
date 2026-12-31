@@ -1,6 +1,6 @@
 # Local binary package. Place the matching Linux archive next to this file.
 pkgname=yingke
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Rune desktop short drama catalogue and libmpv player'
 arch=('x86_64')

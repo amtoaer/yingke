@@ -6,7 +6,7 @@ use std::{
     process::Command,
 };
 
-pub const NAME: &str = "yingke-bvc2-ffmpeg-0.2.0";
+pub const NAME: &str = "yingke-bvc2-ffmpeg-0.2.1";
 pub const PATCH: &str = "vendor/bytevc2/0001-add-bvc2-decoder.patch";
 pub const BUILD_FILES: [&str; 3] = [
     "scripts/rebuild.rs",

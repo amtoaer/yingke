@@ -3622,7 +3622,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yingke-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3632,7 +3632,7 @@ dependencies = [
 
 [[package]]
 name = "yingke-desktop"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "directories",
@@ -3666,7 +3666,7 @@ dependencies = [
 
 [[package]]
 name = "yingke-hongguo"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -3692,7 +3692,7 @@ dependencies = [
 
 [[package]]
 name = "yingke-mpv"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "libmpv2-sys",
@@ -3702,7 +3702,7 @@ dependencies = [
 
 [[package]]
 name = "yingke-packaging"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -3712,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "yingke-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rusqlite",
  "serde",
