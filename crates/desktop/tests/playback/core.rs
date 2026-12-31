@@ -270,10 +270,8 @@ fn picture_in_picture() -> Result<()> {
     };
 
     desk.pointer.click(788, 30)?;
-    let initial = Some((480, 270));
+    let initial = Some((320, 180));
     wait_for_pip(initial)?;
-    desk.run("swaymsg", &["-q", "resize grow height 70 px"])?;
-    wait_for_pip(Some((480, 340)))?;
     desk.pointer.motion(600, 400)?;
     desk.run("swaymsg", &["-q", "seat seat0 cursor press button3"])?;
     desk.run("swaymsg", &["-q", "seat seat0 cursor release button3"])?;
@@ -281,22 +279,22 @@ fn picture_in_picture() -> Result<()> {
     desk.key("w")?;
     wait_for_pip(initial)?;
     let enlarged = Some((640, 340));
-    desk.pointer.drag(876, 1036, 400)?;
-    wait_for_pip(Some((640, 270)))?;
-    desk.pointer.drag_to((650, 531), (650, 601))?;
+    desk.pointer.drag(796, 1116, 400)?;
+    wait_for_pip(Some((640, 180)))?;
+    desk.pointer.drag_to((650, 487), (650, 647))?;
     wait_for_pip(enlarged)?;
-    desk.pointer.drag_to((1036, 601), (876, 531))?;
+    desk.pointer.drag_to((1116, 647), (796, 487))?;
     wait_for_pip(initial)?;
-    desk.pointer.drag_to((876, 531), (1036, 601))?;
+    desk.pointer.drag_to((796, 487), (1116, 647))?;
     wait_for_pip(enlarged)?;
-    desk.pointer.drag(510, 915, 545)?;
+    desk.pointer.drag(590, 995, 590)?;
     app.wait(r"session=1 ep=1 pos=19\..*pause=true .*path=Direct")?;
     desk.key("d")?;
-    desk.pointer.click(720, 577)?;
+    desk.pointer.click(800, 622)?;
     app.wait("player eof session=1 ep=1 ")?;
     app.wait(r"session=2 ep=2 pos=[4-8]\..*path=Direct")?;
     wait_for_pip(enlarged)?;
-    let frame = || desk.run("grim", &["-t", "ppm", "-g", "400,265 640x340", "-"]);
+    let frame = || desk.run("grim", &["-t", "ppm", "-g", "480,310 640x340", "-"]);
     let first = frame()?;
     sleep(350);
     ensure!(first != frame()?, "small window stopped presenting frames");
@@ -310,10 +308,19 @@ fn picture_in_picture() -> Result<()> {
     desk.pointer.click(1016, 764)?;
     desk.pointer.drag(512, 826, 736)?;
     desk.key("w")?;
-    wait_for_pip(initial)?;
+    wait_for_pip(enlarged)?;
+    desk.run("swaymsg", &["-q", "resize grow height 70 px"])?;
+    wait_for_pip(Some((640, 410)))?;
     desk.key("space")?;
     app.wait("player eof session=2 ep=2 ")?;
     wait_for_pip(None)?;
     assert!(!app.close()?.contains("session=3"));
+    let mut restarted = desk.play("1", &["--paused"])?;
+    restarted.direct(1, 1)?;
+    desk.key("w")?;
+    wait_for_pip(Some((640, 410)))?;
+    desk.key("Escape")?;
+    wait_for_pip(None)?;
+    restarted.close()?;
     Ok(())
 }

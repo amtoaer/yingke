@@ -133,7 +133,8 @@ fn main() {
         on_key: Some(on_key),
         ..AppSpec::without_init("映刻", (1240., 796.), ui::view)
     };
-    let app = App::new(spec).app_id(APP_ID);
+    rune::set_app_id(APP_ID);
+    let app = App::new(spec);
     tray::SystemTray::follow_system(app.handle());
     let handle = app.handle();
     let main = app.handle();

@@ -11,7 +11,7 @@ use rune::{
     Cx, DoubleTapRecognizer, El, RecognizerOutput, ResizeEdges, ScrollSpec, SharedWindowSpec,
     SurfaceFit, TapRecognizer, Tx, WindowOptions, col, el, row,
 };
-use yingke_core::Show;
+use yingke_core::{Settings, Show};
 
 const SPEEDS: [f64; 8] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 3.];
 
@@ -167,20 +167,33 @@ fn overlay(mut video: El, s: &S) -> El {
     video
 }
 
-fn pip_size((w, h): (u32, u32)) -> Option<(f32, f32)> {
+const PIP_MIN: u32 = 90;
+
+fn pip_size((w, h): (u32, u32), settings: &Settings) -> Option<(f32, f32)> {
     if w == 0 || h == 0 {
         return None;
     }
-    let scale = 480. / w.max(h) as f32;
+    let saved = if h > w {
+        settings.pip_portrait_size
+    } else {
+        settings.pip_landscape_size
+    };
+    if let Some((width, height)) = saved
+        && width >= PIP_MIN
+        && height >= PIP_MIN
+    {
+        return Some((width as f32, height as f32));
+    }
+    let scale = 320. / w.max(h) as f32;
     Some((
-        (w as f32 * scale).round().max(1.),
-        (h as f32 * scale).round().max(1.),
+        (w as f32 * scale).round().max(PIP_MIN as f32),
+        (h as f32 * scale).round().max(PIP_MIN as f32),
     ))
 }
 
 fn initial_pip_size(s: &S) -> Option<(f32, f32)> {
     s.player.embedded()?;
-    pip_size(s.player.clock.size)
+    pip_size(s.player.clock.size, s.settings())
 }
 
 pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
@@ -202,16 +215,18 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
     let spec = SharedWindowSpec::new(crate::PIP_WINDOW, "映刻 · 小窗播放", size, pip_view)
         .options(
             WindowOptions::default()
+                .min_size(size)
+                .max_size(size)
                 .resize_edges(ResizeEdges::Always)
                 .always_on_top(true)
                 .transient_for(parent.clone()),
         )
-        .min_size((90., 90.))
+        .on_ready(|window| window.set_size_limits(Some((PIP_MIN as f32, PIP_MIN as f32)), None))
         .poll(|s, now, tx| s.pip.is_some() && s.poll_player(now, tx))
         .on_key(crate::on_key)
         .on_open_failed(|s, _, _| s.notify("无法打开小窗"))
         .on_close(|s, _| {
-            if s.pip.take().is_some() {
+            if s.take_pip().is_some() {
                 s.player.over = false;
                 s.player.show();
                 s.load_comments(false);
@@ -222,9 +237,17 @@ pub fn toggle_pip(s: &mut S, tx: &mut Tx) {
 
 fn pip_view(s: &S, cx: &mut Cx<S>) -> El {
     let (w, h) = cx.window_size();
+    let normal = !cx.is_maximized() && !cx.is_full_screen();
     let body = el()
+        .key("pip-window")
         .size(w, h)
         .fill(MEDIA.background)
+        .on_layout_tx(move |s: &mut S, [_, _, w, h], tx| {
+            let size = (w.round() as u32, h.round() as u32);
+            let valid = normal && size.0 >= PIP_MIN && size.1 >= PIP_MIN;
+            s.update_pip_size(valid.then_some(size), tx.scale());
+            tx.live_only();
+        })
         .window_drag_only()
         .on_hover_change(|s: &mut S, inside, _| {
             s.pip_hovered = inside;
@@ -426,13 +449,28 @@ pub fn view(s: &S, t: T, width: f32, height: f32, double_click_interval: f64) ->
 
 #[cfg(test)]
 mod tests {
-    use super::pip_size;
+    use super::{Settings, pip_size};
 
     #[test]
     fn pip_opens_at_the_video_aspect_ratio() {
-        assert_eq!(pip_size((0, 0)), None);
-        assert_eq!(pip_size((1280, 720)), Some((480., 270.)));
-        assert_eq!(pip_size((1080, 1920)), Some((270., 480.)));
-        assert_eq!(pip_size((720, 720)), Some((480., 480.)));
+        let settings = Settings::default();
+        assert_eq!(pip_size((0, 0), &settings), None);
+        assert_eq!(pip_size((1280, 720), &settings), Some((320., 180.)));
+        assert_eq!(pip_size((1080, 1920), &settings), Some((180., 320.)));
+        assert_eq!(pip_size((720, 720), &settings), Some((320., 320.)));
+        assert_eq!(pip_size((2000, 400), &settings), Some((320., 90.)));
+    }
+
+    #[test]
+    fn pip_restores_only_the_matching_video_orientation() {
+        let mut settings = Settings {
+            pip_landscape_size: Some((270, 400)),
+            ..Settings::default()
+        };
+        assert_eq!(pip_size((0, 0), &settings), None);
+        assert_eq!(pip_size((1024, 768), &settings), Some((270., 400.)));
+        assert_eq!(pip_size((720, 1280), &settings), Some((180., 320.)));
+        settings.pip_portrait_size = Some((420, 275));
+        assert_eq!(pip_size((720, 1280), &settings), Some((420., 275.)));
     }
 }

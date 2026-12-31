@@ -427,7 +427,7 @@ impl State {
         self.stop_player();
     }
     pub fn stop_player(&mut self) {
-        if let Some(window) = self.pip.take() {
+        if let Some(window) = self.take_pip() {
             window.close();
         }
         drop(self.finish_session());

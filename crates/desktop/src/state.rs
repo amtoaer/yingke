@@ -68,6 +68,8 @@ pub struct State {
     pub main_window: Option<WindowHandle>,
     pub pip: Option<WindowHandle>,
     pub pip_hovered: bool,
+    pip_layout: Option<((u32, u32), f32)>,
+    pip_resized: bool,
     pub awake: bool,
     pub full: std::cell::Cell<bool>,
 }
@@ -139,6 +141,8 @@ impl State {
             main_window: None,
             pip: None,
             pip_hovered: false,
+            pip_layout: None,
+            pip_resized: false,
             awake: false,
             full: std::cell::Cell::new(false),
         }
@@ -175,6 +179,30 @@ impl State {
         let _ = self
             .store
             .submit(Write::Settings(self.lib.settings.clone()));
+    }
+    pub fn update_pip_size(&mut self, size: Option<(u32, u32)>, scale: f32) {
+        let previous = self.pip_layout;
+        self.pip_layout = size.map(|size| (size, scale));
+        let (Some((last, last_scale)), Some(size)) = (previous, size) else {
+            return;
+        };
+        let (w, h) = self.player.clock.size;
+        if size == last || scale != last_scale || w == 0 || h == 0 {
+            return;
+        }
+        if h > w {
+            self.lib.settings.pip_portrait_size = Some(size);
+        } else {
+            self.lib.settings.pip_landscape_size = Some(size);
+        }
+        self.pip_resized = true;
+    }
+    pub fn take_pip(&mut self) -> Option<WindowHandle> {
+        self.pip_layout = None;
+        if std::mem::take(&mut self.pip_resized) {
+            self.persist();
+        }
+        self.pip.take()
     }
     pub fn notify(&mut self, t: impl Into<String>) {
         self.alert = Some((t.into(), Instant::now() + Duration::from_millis(2700)));
@@ -396,6 +424,27 @@ mod tests {
         let (_dir, mut s) = test_state(suffix);
         f(&mut s);
         assert!(s.store.flush().unwrap());
+    }
+
+    #[test]
+    fn pip_remembers_resizes_by_video_orientation_across_restart() {
+        let (dir, mut s) = test_state("pip");
+        s.player.clock.size = (1280, 720);
+        s.update_pip_size(Some((320, 180)), 1.);
+        assert_eq!(s.settings().pip_landscape_size, None);
+        s.update_pip_size(Some((270, 400)), 1.);
+        s.player.clock.size = (720, 1280);
+        s.update_pip_size(Some((270, 400)), 1.);
+        assert_eq!(s.settings().pip_portrait_size, None);
+        s.update_pip_size(Some((420, 275)), 1.);
+        s.update_pip_size(Some((421, 275)), 1.5);
+        s.update_pip_size(None, 1.5);
+        s.update_pip_size(Some((420, 274)), 1.5);
+        drop(s);
+
+        let (_store, lib) = Store::start(&dir.path().join("library.db")).unwrap();
+        assert_eq!(lib.settings.pip_landscape_size, Some((270, 400)));
+        assert_eq!(lib.settings.pip_portrait_size, Some((420, 275)));
     }
 
     #[test]
